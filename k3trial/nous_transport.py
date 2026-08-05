@@ -106,6 +106,31 @@ def exact_cost_usd(receipts: list[dict[str, Any]], catalog: dict[str, Any]) -> s
     return format(cost.quantize(Decimal("0.0000001")), "f")
 
 
+def validate_postflight(
+    receipts: list[dict[str, Any]], ledger: dict[str, Any], catalog: dict[str, Any]
+) -> str:
+    if len(receipts) != 4 or len(ledger.get("requests", [])) != 4:
+        raise StageAProtocolError("Stage A postflight requires exactly four receipts")
+    for expected, receipt, entry in zip(EXPECTED_REQUESTS, receipts, ledger["requests"], strict=True):
+        if (receipt.get("run_id"), receipt.get("round")) != expected:
+            raise StageAProtocolError("provider receipts are out of order")
+        if entry.get("status") != "received":
+            raise StageAProtocolError("execution ledger contains a non-received request")
+        usage = receipt.get("usage")
+        if not isinstance(usage, dict):
+            raise StageAProtocolError("provider response lacks usage receipt")
+        for key in ("input_tokens", "output_tokens"):
+            value = usage.get(key)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise StageAProtocolError("provider token usage is invalid")
+        if usage["output_tokens"] > MAX_OUTPUT_TOKENS:
+            raise StageAProtocolError("provider exceeded the output-token ceiling")
+    cost = exact_cost_usd(receipts, catalog)
+    if Decimal(cost) > MAX_AUTHORIZED_USD:
+        raise StageAProtocolError("provider usage exceeded the authorized spend ceiling")
+    return cost
+
+
 def _token() -> bytes:
     env = os.environ.copy()
     env["NOUS_PORTAL_STATE_DIR"] = str(AUTH_STATE)
@@ -197,6 +222,11 @@ class PersistentRunLedger:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(name, self.path)
+            directory_fd = os.open(self.path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
         finally:
             if os.path.exists(name):
                 os.unlink(name)
@@ -250,12 +280,13 @@ class NousTransport:
             raise StageAProtocolError("Stage A provider request budget exceeded")
         payload = self._first_payload(request) if request.round == 1 else self._second_payload(request)
         body = json.dumps(payload, separators=(",", ":")).encode()
+        token = _token().decode("ascii")
         ordinal = self.ledger.admit(request.run_id, request.round)
         http_request = urllib.request.Request(
             API_URL,
             data=body,
             headers={
-                "Authorization": "Bearer " + _token().decode("ascii"),
+                "Authorization": "Bearer " + token,
                 "Content-Type": "application/json",
             },
             method="POST",
@@ -284,23 +315,34 @@ class NousTransport:
         except Exception:
             self.ledger.outcome(ordinal, status="response_invalid")
             raise
+        common = {"reported_model": request.model, "response_id_sha256": receipt["response_id_sha256"]}
+        try:
+            if request.round == 1:
+                calls = []
+                call_ids = []
+                for item in response.get("output", []):
+                    if item.get("type") == "function_call":
+                        call_id = item.get("call_id")
+                        if not isinstance(call_id, str) or not call_id or call_id in call_ids:
+                            raise StageAProtocolError("provider function call has an invalid call id")
+                        arguments = json.loads(item.get("arguments", "{}"))
+                        if not isinstance(arguments, dict):
+                            raise StageAProtocolError("provider function arguments are not an object")
+                        call_ids.append(call_id)
+                        calls.append({"name": item.get("name"), "arguments": arguments})
+                result = {**common, "tool_calls": calls}
+            else:
+                result = {**common, "audit": _json_text(response)}
+        except Exception:
+            self.receipts.append(receipt)
+            self.ledger.outcome(ordinal, status="response_invalid", receipt=receipt)
+            raise
         self._prior_ids[request.run_id] = response_id
+        if request.round == 1:
+            self._call_ids[request.run_id] = call_ids
         self.receipts.append(receipt)
         self.ledger.outcome(ordinal, status="received", receipt=receipt)
-        common = {"reported_model": request.model, "response_id_sha256": receipt["response_id_sha256"]}
-        if request.round == 1:
-            calls = []
-            call_ids = []
-            for item in response.get("output", []):
-                if item.get("type") == "function_call":
-                    call_id = item.get("call_id")
-                    if not isinstance(call_id, str) or not call_id:
-                        raise StageAProtocolError("provider function call lacks a call id")
-                    call_ids.append(call_id)
-                    calls.append({"name": item.get("name"), "arguments": json.loads(item.get("arguments", "{}"))})
-            self._call_ids[request.run_id] = call_ids
-            return {**common, "tool_calls": calls}
-        return {**common, "audit": _json_text(response)}
+        return result
 
     @staticmethod
     def _first_payload(request: StageARequest) -> dict[str, Any]:

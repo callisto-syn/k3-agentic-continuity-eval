@@ -7,7 +7,10 @@ from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
-from k3trial.nous_transport import PersistentRunLedger, NousTransport, exact_cost_usd, validate_spend_preflight
+from k3trial.nous_transport import (
+    PersistentRunLedger, NousTransport, exact_cost_usd,
+    validate_postflight, validate_spend_preflight,
+)
 from k3trial.stage_a_runner import StageAProtocolError, StageARequest
 
 
@@ -68,6 +71,10 @@ class NousTransportTests(unittest.TestCase):
         self.assertEqual(first["tool_calls"][0]["name"], "apply_patch")
         self.assertEqual(second["audit"]["status"], "complete")
         self.assertEqual(sent[1]["previous_response_id"], "r1")
+        self.assertEqual(sent[0]["model"], "moonshotai/kimi-k3")
+        self.assertEqual(sent[1]["model"], "moonshotai/kimi-k3")
+        self.assertEqual(sent[0]["max_output_tokens"], 4096)
+        self.assertEqual(sent[1]["max_output_tokens"], 4096)
         self.assertEqual(sent[1]["input"][0]["call_id"], "call-1")
         self.assertEqual(json.loads(sent[1]["input"][0]["output"]), result)
         self.assertTrue(sent[0]["parallel_tool_calls"])
@@ -146,6 +153,40 @@ class NousTransportTests(unittest.TestCase):
         for thread in threads: thread.join()
         self.assertEqual(outcomes.count(1), 1)
         self.assertEqual(outcomes.count("rejected"), 7)
+
+    @patch("k3trial.nous_transport._token", side_effect=RuntimeError("auth unavailable"))
+    def test_auth_failure_does_not_consume_paid_admission(self, _token):
+        transport = self.transport(lambda *_args, **_kwargs: None)
+        with self.assertRaises(RuntimeError):
+            transport(StageARequest("stage-a-10", 1, "moonshotai/kimi-k3", {"trace": "x", "instruction": {}}))
+        self.assertEqual(PersistentRunLedger(self.ledger_path).snapshot()["requests"], [])
+
+    @patch("k3trial.nous_transport._token", return_value=b"secret")
+    def test_malformed_provider_output_gets_terminal_invalid_receipt(self, _token):
+        def opener(req, timeout):
+            response = {
+                "id": "r1", "model": "moonshotai/kimi-k3", "usage": {"input_tokens": 1, "output_tokens": 1},
+                "output": [{"type": "function_call", "call_id": "dup", "name": "apply_patch", "arguments": "[]"}],
+            }
+            return Response(json.dumps(response).encode())
+        transport = self.transport(opener)
+        with self.assertRaises(StageAProtocolError):
+            transport(StageARequest("stage-a-10", 1, "moonshotai/kimi-k3", {"trace": "x", "instruction": {}}))
+        self.assertEqual(transport.ledger.snapshot()["requests"][0]["status"], "response_invalid")
+
+    def test_postflight_requires_four_valid_received_usage_receipts(self):
+        catalog = {
+            "pricing": {"input_usd_per_million_tokens": "2.40", "output_usd_per_million_tokens": "12.00"}
+        }
+        receipts = [
+            {"run_id": run_id, "round": round_number, "usage": {"input_tokens": 100, "output_tokens": 10}}
+            for run_id, round_number in (("stage-a-10", 1), ("stage-a-10", 2), ("stage-a-90", 1), ("stage-a-90", 2))
+        ]
+        ledger = {"requests": [{"status": "received"} for _ in range(4)]}
+        self.assertEqual(validate_postflight(receipts, ledger, catalog), "0.0014400")
+        receipts[0]["usage"]["output_tokens"] = 4097
+        with self.assertRaises(StageAProtocolError):
+            validate_postflight(receipts, ledger, catalog)
 
 
 if __name__ == "__main__":
