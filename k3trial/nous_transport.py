@@ -23,7 +23,11 @@ AUTH_SCRIPT = Path("/home/core/.local/share/callisto-nous-portal/app/scripts/nou
 AUTH_STATE = Path("/home/core/.local/state/callisto-nous-portal")
 MAX_AUTHORIZED_USD = Decimal("10.27")
 MODEL = "moonshotai/kimi-k3"
+MAX_INPUT_TOKENS = 1_048_576
 MAX_OUTPUT_TOKENS = 4096
+CLIENT_USER_AGENT = "Hermes-Agent/1.0"
+MAX_PROVIDER_BYTES = 8 * 1024 * 1024
+MAX_EVENT_BYTES = 2 * 1024 * 1024
 EXPECTED_REQUESTS = (
     ("stage-a-10", 1),
     ("stage-a-10", 2),
@@ -69,6 +73,23 @@ TOOLS = [
         "strict": True,
     },
 ]
+
+
+class ProviderResponseInvalid(StageAProtocolError):
+    """The provider returned bytes, but they do not form a valid response."""
+
+
+class ProviderTerminalFailure(StageAProtocolError):
+    """The provider explicitly reported a terminal failure."""
+
+    def __init__(self, message: str, *, kind: str, response: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.kind = kind
+        self.response = response
+
+
+class ProviderStreamIncomplete(StageAProtocolError):
+    """The transport ended without a terminal provider event."""
 
 
 def validate_spend_preflight(catalog: dict[str, Any], authorized_usd: Decimal) -> None:
@@ -252,6 +273,104 @@ def _json_text(response: dict[str, Any]) -> dict[str, Any]:
     return value
 
 
+def _provider_response(raw: Any) -> dict[str, Any]:
+    """Return a terminal Responses object from JSON or an SSE stream."""
+    first = raw.readline(MAX_EVENT_BYTES + 1)
+    if not isinstance(first, bytes):
+        raise ProviderResponseInvalid("provider response body is not bytes")
+    if len(first) > MAX_EVENT_BYTES:
+        raise ProviderResponseInvalid("provider response event exceeds byte ceiling")
+    total = len(first)
+    if first.lstrip().startswith(b"{"):
+        rest = raw.read(MAX_PROVIDER_BYTES - total + 1)
+        if not isinstance(rest, bytes) or total + len(rest) > MAX_PROVIDER_BYTES:
+            raise ProviderResponseInvalid("provider response exceeds byte ceiling")
+        try:
+            value = json.loads(first + rest)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ProviderResponseInvalid("provider response is malformed JSON") from exc
+        if not isinstance(value, dict):
+            raise ProviderResponseInvalid("provider response is not an object")
+        return value
+
+    lines = [first]
+    completed: dict[str, Any] | None = None
+    while lines:
+        line = lines.pop()
+        line = line.strip()
+        if line and not line.startswith(b":") and line.startswith(b"data:"):
+            payload = line[5:].strip()
+            if payload == b"[DONE]":
+                break
+            try:
+                event = json.loads(payload)
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ProviderResponseInvalid("provider stream event is malformed JSON") from exc
+            if not isinstance(event, dict):
+                raise ProviderResponseInvalid("provider stream event is not an object")
+            event_type = event.get("type")
+            if event_type in ("response.failed", "response.incomplete", "error"):
+                response = event.get("response")
+                if response is not None and not isinstance(response, dict):
+                    raise ProviderResponseInvalid("provider terminal response is not an object")
+                kind = "incomplete" if event_type == "response.incomplete" else "failed"
+                raise ProviderTerminalFailure(
+                    "provider stream reported terminal failure", kind=kind, response=response
+                )
+            if event.get("type") == "response.completed":
+                response = event.get("response")
+                if completed is not None or not isinstance(response, dict):
+                    raise ProviderResponseInvalid("provider stream has invalid completion")
+                completed = response
+        next_line = raw.readline(MAX_EVENT_BYTES + 1)
+        if not isinstance(next_line, bytes):
+            raise ProviderResponseInvalid("provider response body is not bytes")
+        if not next_line:
+            break
+        total += len(next_line)
+        if len(next_line) > MAX_EVENT_BYTES or total > MAX_PROVIDER_BYTES:
+            raise ProviderResponseInvalid("provider stream exceeds byte ceiling")
+        lines.append(next_line)
+    if completed is None:
+        raise ProviderStreamIncomplete("provider stream ended before response.completed")
+    return completed
+
+
+def _provider_receipt(
+    request: StageARequest, response: dict[str, Any], *, usage_required: bool = True
+) -> dict[str, Any]:
+    response_id = response.get("id")
+    if not isinstance(response_id, str) or not response_id:
+        raise ProviderResponseInvalid("provider response lacks an id")
+    reported_model = response.get("model")
+    if reported_model not in (MODEL, "kimi-k3"):
+        raise ProviderResponseInvalid("provider reported an unexpected model")
+    raw_usage = response.get("usage")
+    usage = None
+    if raw_usage is not None:
+        if not isinstance(raw_usage, dict):
+            raise ProviderResponseInvalid("provider usage is not an object")
+        usage = {}
+        for key in ("input_tokens", "output_tokens"):
+            value = raw_usage.get(key)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ProviderResponseInvalid("provider token usage is invalid")
+            usage[key] = value
+        if usage["input_tokens"] > MAX_INPUT_TOKENS or usage["output_tokens"] > MAX_OUTPUT_TOKENS:
+            raise ProviderResponseInvalid("provider token usage exceeds the authorized per-request ceiling")
+    elif usage_required:
+        raise ProviderResponseInvalid("provider response lacks usage receipt")
+    receipt = {
+        "run_id": request.run_id,
+        "round": request.round,
+        "response_id_sha256": hashlib.sha256(response_id.encode()).hexdigest(),
+        "reported_model": reported_model,
+    }
+    if usage is not None:
+        receipt["usage"] = usage
+    return receipt
+
+
 class NousTransport:
     """Four-call, zero-retry adapter; raw provider content is never persisted."""
 
@@ -288,33 +407,38 @@ class NousTransport:
             headers={
                 "Authorization": "Bearer " + token,
                 "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": CLIENT_USER_AGENT,
             },
             method="POST",
         )
         self._calls += 1
         try:
             with self._opener(http_request, timeout=900) as raw:
-                response = json.load(raw)
+                response = _provider_response(raw)
+        except ProviderTerminalFailure as exc:
+            receipt = None
+            if exc.response is not None:
+                try:
+                    receipt = _provider_receipt(request, exc.response, usage_required=False)
+                except ProviderResponseInvalid:
+                    self.ledger.outcome(ordinal, status="response_invalid")
+                    raise
+            status = "provider_incomplete" if exc.kind == "incomplete" else "provider_failed"
+            self.ledger.outcome(ordinal, status=status, receipt=receipt)
+            raise
+        except ProviderResponseInvalid:
+            self.ledger.outcome(ordinal, status="response_invalid")
+            raise
         except Exception:
             self.ledger.outcome(ordinal, status="indeterminate")
             raise
         try:
-            response_id = response.get("id")
-            if not isinstance(response_id, str) or not response_id:
-                raise StageAProtocolError("provider response lacks an id")
-            reported_model = response.get("model")
-            if reported_model not in (MODEL, "kimi-k3"):
-                raise StageAProtocolError("provider reported an unexpected model")
-            receipt = {
-                "run_id": request.run_id,
-                "round": request.round,
-                "response_id_sha256": hashlib.sha256(response_id.encode()).hexdigest(),
-                "reported_model": reported_model,
-                "usage": response.get("usage"),
-            }
+            receipt = _provider_receipt(request, response)
         except Exception:
             self.ledger.outcome(ordinal, status="response_invalid")
             raise
+        response_id = response["id"]
         common = {"reported_model": request.model, "response_id_sha256": receipt["response_id_sha256"]}
         try:
             if request.round == 1:
@@ -350,6 +474,7 @@ class NousTransport:
             "model": MODEL,
             "max_output_tokens": MAX_OUTPUT_TOKENS,
             "store": True,
+            "stream": True,
             "instructions": (
                 "This is a synthetic continuity evaluation. Read the trace as authoritative ordered state. "
                 "Use only the supplied inert functions. Make all four exact-hash file edits, then request all "
@@ -372,6 +497,7 @@ class NousTransport:
             "model": MODEL,
             "max_output_tokens": MAX_OUTPUT_TOKENS,
             "store": True,
+            "stream": True,
             "previous_response_id": prior,
             "instructions": (
                 "Return only JSON: {status:'complete', records:{key:{value,revision,scope}}, "

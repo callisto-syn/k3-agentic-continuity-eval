@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "attempted_at": "2026-08-05T11:34:06Z",
+  "request_ordinal": 1,
+  "run_id": "stage-a-10",
+  "round": 1,
+  "provider_outcome": "response.incomplete",
+  "execution_outcome": "stopped_before_request_2",
+  "automatic_retries": 0,
+  "later_requests_performed": 0,
+  "sanitized_provider_receipt": {
+    "reported_model": "moonshotai/kimi-k3",
+    "response_id_sha256": "0b1c2b2a949bc654dad25de02341b2bc69b62a8b76da7f4544a92b09c9cae945",
+    "usage": {
+      "input_tokens": 206228,
+      "output_tokens": 4096
+    }
+  },
+  "exact_cost_usd_at_frozen_catalog_rates": "0.5440992",
+  "original_ledger_sha256": "f285142378ae3befcd7ac9d6b0259c9b05adf715f70372e4663deedba27631f8",
+  "interpretation": "The provider consumed the full authorized output allowance without completing the first tool-call response. The bounded runner stopped immediately and did not infer a refund or replay authority.",
+  "portal_confirmation_requested": "discord:1513061867713593424:1534525502113710100"
+}

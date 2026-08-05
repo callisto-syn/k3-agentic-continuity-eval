@@ -103,3 +103,12 @@ calculated from the frozen catalog rates. It never writes bearer tokens, raw
 provider responses, or trace contents locally. The Responses API uses stored
 response continuity between rounds, so the synthetic trace and output are
 retained by the provider according to the Nous service policy.
+
+The transport sends an explicit `Hermes-Agent/1.0` user agent and JSON accept
+header. Nous's Cloudflare Browser Integrity Check rejects Python's default
+`urllib` signature with error 1010 before the request reaches the inference
+origin; the explicit client identity matches the installed Hermes integration.
+It requests Responses SSE streaming and requires one terminal
+`response.completed` object. This avoids Cloudflare's fixed non-streaming
+origin-read timeout while preserving the same provider response semantics;
+an interrupted stream remains indeterminate and is never retried.
