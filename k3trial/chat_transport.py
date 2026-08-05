@@ -26,6 +26,8 @@ from .stage_a_runner import StageAProtocolError, StageARequest
 
 
 API_URL = RESPONSES_API_URL.removesuffix("/responses") + "/chat/completions"
+BASE_URL = API_URL.removesuffix("/chat/completions")
+MAX_STREAM_CHUNKS = 100_000
 
 
 def _chat_tools() -> list[dict[str, Any]]:
@@ -148,6 +150,187 @@ def _chat_response(raw: Any) -> dict[str, Any]:
     }
 
 
+def _sdk_chat_response(payload: dict[str, Any], token: str, *, client_factory=None) -> dict[str, Any]:
+    """Consume Chat Completions through Hermes's installed OpenAI SDK.
+
+    The SDK owns SSE framing and buffering. Only schema metadata and a hashed
+    provider correlation ID survive; streamed text and arguments are returned
+    in memory to the caller but are never written as diagnostics.
+    """
+    if client_factory is None:
+        try:
+            from openai import OpenAI
+        except ImportError as exc:
+            raise StageAProtocolError(
+                "OpenAI SDK unavailable; run with the installed Hermes Python"
+            ) from exc
+        client_factory = OpenAI
+    client = client_factory(
+        api_key=token,
+        base_url=BASE_URL,
+        default_headers={"User-Agent": CLIENT_USER_AGENT, "Accept": "text/event-stream"},
+        timeout=900,
+        max_retries=0,
+    )
+    sdk_payload = dict(payload)
+    reasoning = sdk_payload.pop("reasoning", None)
+    if reasoning is not None:
+        extra_body = dict(sdk_payload.get("extra_body") or {})
+        extra_body["reasoning"] = reasoning
+        sdk_payload["extra_body"] = extra_body
+    stream = client.chat.completions.create(**sdk_payload)
+    response = getattr(stream, "response", None)
+    headers = getattr(response, "headers", {}) or {}
+    generation_id = headers.get("x-generation-id") or headers.get("X-Generation-Id")
+    response_id = None
+    model = None
+    finish_reason = None
+    usage = None
+    content: list[str] = []
+    calls: dict[int, dict[str, Any]] = {}
+    chunk_count = 0
+    accumulated_bytes = 0
+    finish_reason_location = None
+
+    def diagnostic() -> dict[str, Any]:
+        value = {
+            "schema": 1,
+            "chunk_count": chunk_count,
+            "saw_finish_reason": finish_reason is not None,
+            "saw_usage": usage is not None,
+            "tool_call_count": len(calls),
+        }
+        if finish_reason_location is not None:
+            value["finish_reason_location"] = finish_reason_location
+        if isinstance(generation_id, str) and generation_id:
+            value["generation_id_sha256"] = hashlib.sha256(generation_id.encode()).hexdigest()
+        return value
+
+    iterator = iter(stream)
+    while True:
+        try:
+            chunk = next(iterator)
+        except StopIteration:
+            break
+        except Exception as exc:
+            try:
+                from openai import APIError
+            except ImportError:
+                APIError = ()
+            # The SDK raises bare APIError for an explicit SSE `error` event.
+            # Connection/time-out subclasses leave provider outcome unknown.
+            if APIError and type(exc) is APIError:
+                failure = ProviderTerminalFailure(
+                    "provider SDK reported a stream failure", kind="failed"
+                )
+                failure.diagnostic_receipt = diagnostic()
+                raise failure from None
+            raise
+        chunk_count += 1
+        if chunk_count > MAX_STREAM_CHUNKS:
+            raise ProviderResponseInvalid("provider stream exceeds chunk ceiling")
+        extra = getattr(chunk, "model_extra", None)
+        stream_error = getattr(chunk, "error", None)
+        if stream_error is not None or (isinstance(extra, dict) and extra.get("error") is not None):
+            failure = ProviderTerminalFailure(
+                "provider stream reported terminal failure", kind="failed"
+            )
+            failure.diagnostic_receipt = diagnostic()
+            raise failure
+        chunk_response_id = getattr(chunk, "id", None)
+        if isinstance(chunk_response_id, str):
+            if len(chunk_response_id.encode()) > MAX_EVENT_BYTES:
+                raise ProviderResponseInvalid("provider response id exceeds byte ceiling")
+            response_id = chunk_response_id
+        chunk_model = getattr(chunk, "model", None)
+        if isinstance(chunk_model, str):
+            if len(chunk_model.encode()) > MAX_EVENT_BYTES:
+                raise ProviderResponseInvalid("provider model name exceeds byte ceiling")
+            model = chunk_model
+        chunk_usage = getattr(chunk, "usage", None)
+        if chunk_usage is not None:
+            usage = chunk_usage.model_dump() if hasattr(chunk_usage, "model_dump") else chunk_usage
+        choices = getattr(chunk, "choices", None) or []
+        if not choices:
+            continue
+        if len(choices) != 1:
+            raise ProviderResponseInvalid("provider stream choices are invalid")
+        choice = choices[0]
+        standard_finish_reason = getattr(choice, "finish_reason", None)
+        if standard_finish_reason:
+            finish_reason = standard_finish_reason
+            finish_reason_location = "choice"
+        delta = getattr(choice, "delta", None)
+        if delta is None:
+            continue
+        nested_finish_reason = getattr(delta, "finish_reason", None)
+        if not nested_finish_reason:
+            delta_extra = getattr(delta, "model_extra", None)
+            if isinstance(delta_extra, dict):
+                nested_finish_reason = delta_extra.get("finish_reason")
+        if nested_finish_reason:
+            if not isinstance(nested_finish_reason, str):
+                raise ProviderResponseInvalid("provider finish reason is invalid")
+            finish_reason = nested_finish_reason
+            finish_reason_location = "delta"
+        delta_content = getattr(delta, "content", None)
+        if isinstance(delta_content, str):
+            fragment_bytes = len(delta_content.encode())
+            if fragment_bytes > MAX_EVENT_BYTES:
+                raise ProviderResponseInvalid("provider content fragment exceeds byte ceiling")
+            accumulated_bytes += fragment_bytes
+            content.append(delta_content)
+        for fragment in getattr(delta, "tool_calls", None) or []:
+            index = getattr(fragment, "index", None)
+            if isinstance(index, bool) or not isinstance(index, int) or index < 0:
+                raise ProviderResponseInvalid("provider tool-call fragment is invalid")
+            item = calls.setdefault(index, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+            fragment_id = getattr(fragment, "id", None)
+            if isinstance(fragment_id, str):
+                fragment_bytes = len(fragment_id.encode())
+                if fragment_bytes > MAX_EVENT_BYTES:
+                    raise ProviderResponseInvalid("provider tool-call id fragment exceeds byte ceiling")
+                accumulated_bytes += fragment_bytes
+                item["id"] += fragment_id
+            function = getattr(fragment, "function", None)
+            if function is not None:
+                name = getattr(function, "name", None)
+                arguments = getattr(function, "arguments", None)
+                if isinstance(name, str):
+                    fragment_bytes = len(name.encode())
+                    if fragment_bytes > MAX_EVENT_BYTES:
+                        raise ProviderResponseInvalid("provider tool-name fragment exceeds byte ceiling")
+                    accumulated_bytes += fragment_bytes
+                    item["function"]["name"] += name
+                if isinstance(arguments, str):
+                    fragment_bytes = len(arguments.encode())
+                    if fragment_bytes > MAX_EVENT_BYTES:
+                        raise ProviderResponseInvalid("provider tool-argument fragment exceeds byte ceiling")
+                    accumulated_bytes += fragment_bytes
+                    item["function"]["arguments"] += arguments
+        if accumulated_bytes > MAX_PROVIDER_BYTES:
+            raise ProviderResponseInvalid("provider stream exceeds byte ceiling")
+    diagnostic_receipt = diagnostic()
+    if finish_reason is None or usage is None:
+        exc = ProviderStreamIncomplete("provider stream ended without terminal metadata")
+        exc.diagnostic_receipt = diagnostic_receipt
+        raise exc
+    return {
+        "id": response_id,
+        "model": model,
+        "choices": [{
+            "finish_reason": finish_reason,
+            "message": {
+                "role": "assistant",
+                "content": "".join(content) or None,
+                "tool_calls": [calls[index] for index in sorted(calls)],
+            },
+        }],
+        "usage": usage,
+        "diagnostic": diagnostic_receipt,
+    }
+
+
 def _receipt(request: StageARequest, response: dict[str, Any], expected_model: str) -> dict[str, Any]:
     response_id = response.get("id")
     if not isinstance(response_id, str) or not response_id:
@@ -177,11 +360,13 @@ def _receipt(request: StageARequest, response: dict[str, Any], expected_model: s
 class ChatCompletionsTransport:
     """Four-call, zero-retry Stage A adapter over standard chat completions."""
 
-    def __init__(self, *, opener: Callable[..., Any] = urllib.request.urlopen,
-                 ledger: PersistentRunLedger | None = None, reasoning: bool | None = None) -> None:
+    def __init__(self, *, opener: Callable[..., Any] | None = None,
+                 sdk_client_factory=None, ledger: PersistentRunLedger | None = None,
+                 reasoning: bool | None = None) -> None:
         self.model = MODEL
         self.reasoning = reasoning
         self._opener = opener
+        self._sdk_client_factory = sdk_client_factory
         self.ledger = ledger or PersistentRunLedger()
         self._messages: dict[str, list[dict[str, Any]]] = {}
         self._call_ids: dict[str, list[str]] = {}
@@ -203,21 +388,29 @@ class ChatCompletionsTransport:
         }
         if self.reasoning is not None:
             payload["reasoning"] = {"enabled": self.reasoning}
+        payload["tools"] = _chat_tools()
         if request.round == 1:
-            payload.update({"tools": _chat_tools(), "tool_choice": "required", "parallel_tool_calls": True})
+            payload.update({"tool_choice": "required", "parallel_tool_calls": True})
+        else:
+            payload["tool_choice"] = "none"
         token = _token().decode("ascii")
         ordinal = self.ledger.admit(request.run_id, request.round)
-        http_request = urllib.request.Request(
-            API_URL,
-            data=json.dumps(payload, separators=(",", ":")).encode(),
-            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
-                     "Accept": "text/event-stream", "User-Agent": CLIENT_USER_AGENT},
-            method="POST",
-        )
         self._calls += 1
         try:
-            with self._opener(http_request, timeout=900) as raw:
-                response = _chat_response(raw)
+            if self._opener is None:
+                response = _sdk_chat_response(
+                    payload, token, client_factory=self._sdk_client_factory
+                )
+            else:
+                http_request = urllib.request.Request(
+                    API_URL,
+                    data=json.dumps(payload, separators=(",", ":")).encode(),
+                    headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
+                             "Accept": "text/event-stream", "User-Agent": CLIENT_USER_AGENT},
+                    method="POST",
+                )
+                with self._opener(http_request, timeout=900) as raw:
+                    response = _chat_response(raw)
             receipt = _receipt(request, response, self.model)
             choices = response.get("choices")
             if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
@@ -259,15 +452,23 @@ class ChatCompletionsTransport:
                     raise ProviderResponseInvalid("provider final response lacks text")
                 result = {"reported_model": self.model, "response_id_sha256": receipt["response_id_sha256"], "audit": json.loads(text)}
         except ProviderTerminalFailure as exc:
-            failure_receipt = _receipt(request, exc.response, self.model) if exc.response is not None else None
+            failure_receipt = (
+                _receipt(request, exc.response, self.model)
+                if exc.response is not None
+                else getattr(exc, "diagnostic_receipt", None)
+            )
             self.ledger.outcome(
                 ordinal,
                 status="provider_incomplete" if exc.kind == "incomplete" else "provider_failed",
                 receipt=failure_receipt,
             )
             raise
-        except ProviderStreamIncomplete:
-            self.ledger.outcome(ordinal, status="indeterminate")
+        except ProviderStreamIncomplete as exc:
+            self.ledger.outcome(
+                ordinal,
+                status="indeterminate",
+                receipt=getattr(exc, "diagnostic_receipt", None),
+            )
             raise
         except (ProviderResponseInvalid, StageAProtocolError, json.JSONDecodeError, KeyError, TypeError):
             self.ledger.outcome(ordinal, status="response_invalid")

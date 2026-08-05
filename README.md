@@ -82,9 +82,9 @@ call.
 ## Local tests
 
 ```sh
-python3 -m unittest discover -s tests -v
-cd contract && python3 -m unittest discover -s tests -v
-python3 -m py_compile k3trial/*.py
+/usr/local/lib/hermes-agent/venv/bin/python -m unittest discover -s tests -v
+cd contract && /usr/local/lib/hermes-agent/venv/bin/python -m unittest discover -s tests -v
+/usr/local/lib/hermes-agent/venv/bin/python -m py_compile k3trial/*.py
 ```
 
 No live provider request is made by the test suite.
@@ -103,7 +103,7 @@ The earlier authorization intentionally does not unlock this recalibrated
 artifact; a new receipt is required. Run it only from the authorized seat:
 
 ```sh
-python3 -m k3trial.run_nous_stage_a
+/usr/local/lib/hermes-agent/venv/bin/python -m k3trial.run_nous_stage_a
 ```
 
 On success it writes `artifacts/stage-a-live-result.json`, containing scores,
@@ -115,11 +115,21 @@ and replays it with matching `role: tool` results in round two. Provider-side
 retention, if any, remains governed by the Nous service policy rather than by a
 Responses `store` or `previous_response_id` setting.
 
-The transport sends an explicit `Hermes-Agent/1.0` user agent and SSE accept
-header. Nous's Cloudflare Browser Integrity Check rejects Python's default
-`urllib` signature with error 1010 before the request reaches the inference
-origin; the explicit client identity matches the installed Hermes integration.
-It requests standard Chat Completions SSE streaming with a final usage chunk,
-requires a terminal choice and `[DONE]`, and reconstructs fragmented parallel
-tool calls by index. This avoids Cloudflare's fixed non-streaming origin-read
-timeout; an interrupted stream remains indeterminate and is never retried.
+The live transport reuses Hermes Agent's installed OpenAI SDK and sends its
+explicit `Hermes-Agent/1.0` identity. The SDK owns SSE framing, keepalive
+comments, and buffering; the adapter retains the hard token/byte/request
+ceilings, reconstructs fragmented parallel tool calls by index, and requires a
+terminal finish reason plus the final usage chunk. It accepts both the standard
+choice-level finish reason and OpenRouter's documented nested-delta variant,
+classifies OpenRouter's midstream error event explicitly, and records only
+sanitized stream-shape diagnostics plus a hash of `X-Generation-Id`. An
+interrupted stream remains indeterminate and is never retried. The handwritten
+SSE parser remains only as an injected test seam for legacy fixtures.
+
+Before authorizing a new K3 manifest, the same provider path can be checked
+with one fixed, cheap, two-request DeepSeek tool round trip. It uses its own
+crash-honest ledger, 128 output tokens per request, and zero retries:
+
+```sh
+/usr/local/lib/hermes-agent/venv/bin/python -m k3trial.diagnose_deepseek_tool_path
+```
