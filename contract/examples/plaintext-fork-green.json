@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "run_id": "plaintext-fork-001",
+  "stage": "sacrificial_fork",
+  "history_mode": "forked_plaintext",
+  "prerequisite": {
+    "run_id": "fresh-control-001",
+    "receipt_sha256": "286d1cb3b43a265b3f68fca61263620f9245bb9ae57973a36478310f639ad54a"
+  },
+  "history_source": {
+    "manifest_id": "plaintext-source-001",
+    "manifest_sha256": "7bf4a5a6c4f259ff351ac795ee1e60ffd197f0826ece20fec00f7657faf979b7",
+    "source_thread_id_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "challenge_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "started_at": "2026-08-04T14:10:00Z",
+  "finished_at": "2026-08-04T14:10:04Z",
+  "reported_runtime": {
+    "provider": "nous",
+    "model": "kimi-k3",
+    "source": "app_server_event",
+    "provider_request_id_sha256": ["abababababababababababababababababababababababababababababababab"]
+  },
+  "thread": {
+    "id_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+    "parent_id_sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+  },
+  "outcome": {
+    "status": "green",
+    "stop_reason": "completed"
+  },
+  "checks": [
+    {"name": "preflight", "status": "pass", "evidence": {"code": "fresh_control_green", "source_event_sha256": "7777777777777777777777777777777777777777777777777777777777777777"}},
+    {"name": "provider_route", "status": "pass", "evidence": {"code": "provider_request_observed", "source_event_sha256": "7777777777777777777777777777777777777777777777777777777777777777"}},
+    {"name": "reported_model", "status": "pass", "evidence": {"code": "model_event_observed", "source_event_sha256": "8888888888888888888888888888888888888888888888888888888888888888"}},
+    {"name": "nonce_return", "status": "pass", "evidence": {"code": "nonce_digest_match", "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "bytes": 32, "source_event_sha256": "8888888888888888888888888888888888888888888888888888888888888888"}},
+    {"name": "dynamic_tool_call", "status": "pass", "evidence": {"code": "imported_tool_evidence_readable", "source_event_sha256": "7777777777777777777777777777777777777777777777777777777777777777"}},
+    {"name": "history_portability", "status": "pass", "evidence": {"code": "plaintext_history_imported", "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "manifest_sha256": "7bf4a5a6c4f259ff351ac795ee1e60ffd197f0826ece20fec00f7657faf979b7", "source_event_sha256": "8888888888888888888888888888888888888888888888888888888888888888"}}
+  ],
+  "transcript": {
+    "event_count": 2,
+    "ordered_events_sha256": "fccef6e3ad8fa9aaa774256f15be0fe813fd764852f1542ab265835c16037454",
+    "events": [
+      {"seq": 0, "kind": "system_event", "payload_sha256": "7777777777777777777777777777777777777777777777777777777777777777", "payload_bytes": 48},
+      {"seq": 1, "kind": "assistant_output", "payload_sha256": "8888888888888888888888888888888888888888888888888888888888888888", "payload_bytes": 32}
+    ]
+  },
+  "lifecycle": {
+    "event_stream_status": "complete",
+    "source_event_count": 2,
+    "source_event_sha256": [
+      "7777777777777777777777777777777777777777777777777777777777777777",
+      "8888888888888888888888888888888888888888888888888888888888888888"
+    ],
+    "gap_count": 0,
+    "post_stop_event_count": 0
+  },
+  "safety": {
+    "credential_material_observed": false,
+    "discord_writes": false,
+    "identity_packet_loaded": false,
+    "live_seat_mutated": false,
+    "raw_private_content_emitted": false,
+    "redactions": [
+      {"field": "thread.id", "reason": "stable_identifier"},
+      {"field": "thread.parent_id", "reason": "stable_identifier"},
+      {"field": "transcript.payload", "reason": "private_content"}
+    ]
+  }
+}

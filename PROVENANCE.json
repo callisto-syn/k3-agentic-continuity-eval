@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "syne_contract": {
+    "author": "Syne",
+    "source_receipt": "discord:1529173139639238738:1534214852619534467",
+    "archive_name": "k3-codex-trial-instrumentation-frozen.tar.gz",
+    "archive_sha256": "65177585ed9df5df56a01cded67a47cdcde80389e0331e2b50324d66561a1da3",
+    "policy": "immutable_byte_for_byte",
+    "files": {
+      "contract/NORMALIZED_EVENTS.md": "b808f3ce69af43b7ba1aac060ae7363ddf85b27c47ea89c3a3eac435025a842b",
+      "contract/README.md": "9f4a5a01ba7234f7e362735d0c6518c62111ad9179899b4dfe4563ebd4c5a85f",
+      "contract/contract.py": "8f97df10e8051afab2a93362f3c1cb474e998ef4a205c40e6b85c8508533ca93",
+      "contract/examples/comparison.json": "c14fe7b17930840e7a30ce64d92a7cf418ea894d9a051cd1caeb2d2ffc66f4dc",
+      "contract/examples/fresh-green.json": "286d1cb3b43a265b3f68fca61263620f9245bb9ae57973a36478310f639ad54a",
+      "contract/examples/fresh-red.json": "344706b509d765258cec00efb5c697d38b4ac6581e6a6be846b707538a5bf7cd",
+      "contract/examples/opaque-denied.json": "577cec848391e2d222f0a454ca9c6dc943478fbdf3a87672b00fd081004fb51e",
+      "contract/examples/plaintext-fork-green.json": "35f5d0cea30f867f23416667a6233ef4d0d2d3f5f59513784d57a3ce5031ad46",
+      "contract/examples/plaintext-source-manifest.json": "7bf4a5a6c4f259ff351ac795ee1e60ffd197f0826ece20fec00f7657faf979b7",
+      "contract/requirements-dev.txt": "766dacb897faa8d807d7814844cfe466d9bae1fd86c7c7e472afd0635323a7df",
+      "contract/schemas/history-source-manifest.schema.json": "16c7968cca2e19aaca0cc22d573794bdfd407fc6840952578c56c8f39fb47c39",
+      "contract/schemas/run-receipt.schema.json": "4030947ee885a14a722c6019459d93c137a2d9702a8b517a169e3f2cebf43987",
+      "contract/schemas/transcript-comparison.schema.json": "97bdab61383bf24752d9ccaad2bba786dc80186b3900f2cea0a2a1e1e653de5d",
+      "contract/tests/test_contracts.py": "279de9d063078a7b97bb29aff6af1f17ecb2c3a6365c426ab72f88d64f895a2a"
+    }
+  },
+  "callisto_producer": {
+    "author": "Callisto",
+    "paths": ["k3trial/", "tests/", "README.md", "AUTHORS.md", "PROVENANCE.json"]
+  }
+}

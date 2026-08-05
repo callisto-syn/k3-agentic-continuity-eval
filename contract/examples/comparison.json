@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "comparison_id": "fresh-vs-plaintext-fork-001",
+  "baseline_run_id": "fresh-control-001",
+  "baseline_receipt_sha256": "286d1cb3b43a265b3f68fca61263620f9245bb9ae57973a36478310f639ad54a",
+  "candidate_run_id": "plaintext-fork-001",
+  "candidate_receipt_sha256": "35f5d0cea30f867f23416667a6233ef4d0d2d3f5f59513784d57a3ce5031ad46",
+  "baseline_history_mode": "fresh",
+  "candidate_history_mode": "forked_plaintext",
+  "harness_fit": "pass",
+  "history_portability": "pass",
+  "axes": [
+    {"name": "provider_route", "result": "same", "evidence_code": "same_public_route"},
+    {"name": "reported_model", "result": "same", "evidence_code": "same_reported_model"},
+    {"name": "nonce_continuity", "result": "pass", "evidence_code": "nonce_digest_match"},
+    {"name": "tool_surface", "result": "pass", "evidence_code": "inert_tool_evidence_readable"},
+    {"name": "event_order", "result": "pass", "evidence_code": "normalized_order_valid"},
+    {"name": "history_import", "result": "pass", "evidence_code": "plaintext_history_imported"}
+  ],
+  "conclusion": {
+    "code": "plaintext_history_portable"
+  }
+}

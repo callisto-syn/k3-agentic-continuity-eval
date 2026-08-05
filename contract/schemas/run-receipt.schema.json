@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://butterflyskies.net/schemas/k3-codex-run-receipt-v1.json",
+  "title": "K3 Codex run receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "stage", "history_mode", "prerequisite", "history_source", "started_at", "finished_at", "reported_runtime", "thread", "outcome", "checks", "transcript", "lifecycle", "safety"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "run_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,96}$"},
+    "stage": {"enum": ["fresh_control", "sacrificial_fork"]},
+    "history_mode": {"enum": ["fresh", "forked_plaintext", "forked_opaque"]},
+    "prerequisite": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["run_id", "receipt_sha256"],
+          "properties": {
+            "run_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,96}$"},
+            "receipt_sha256": {"$ref": "#/$defs/sha256"}
+          }
+        }
+      ]
+    },
+    "history_source": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["manifest_id", "manifest_sha256", "source_thread_id_sha256", "challenge_sha256"],
+          "properties": {
+            "manifest_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,96}$"},
+            "manifest_sha256": {"$ref": "#/$defs/sha256"},
+            "source_thread_id_sha256": {"$ref": "#/$defs/sha256"},
+            "challenge_sha256": {"$ref": "#/$defs/sha256"}
+          }
+        }
+      ]
+    },
+    "started_at": {"type": "string", "format": "date-time"},
+    "finished_at": {"type": "string", "format": "date-time"},
+    "reported_runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "model", "source"],
+      "properties": {
+        "provider": {"enum": ["nous", "unknown"]},
+        "model": {"enum": ["kimi-k3", "unknown"]},
+        "source": {"enum": ["configured_profile", "app_server_event", "provider_response", "unknown"]},
+        "provider_request_id_sha256": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}}
+      }
+    },
+    "thread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id_sha256", "parent_id_sha256"],
+      "properties": {
+        "id_sha256": {"oneOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+        "parent_id_sha256": {"oneOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]}
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "stop_reason"],
+      "properties": {
+        "status": {"enum": ["green", "red"]},
+        "stop_reason": {"enum": ["completed", "preflight_failed", "auth_command_failed", "provider_rejected", "model_unavailable", "nonce_mismatch", "tool_call_failed", "history_rejected", "history_mode_not_authorized", "timeout", "runner_error"]},
+        "failure_class": {"enum": ["preflight_incomplete", "credential_helper_unavailable", "provider_route_rejected", "reported_model_unavailable", "nonce_mismatch", "tool_roundtrip_failed", "history_import_rejected", "opaque_history_denied", "runner_timeout", "runner_fault"]}
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "green"}}}, "then": {"not": {"required": ["failure_class"]}, "properties": {"stop_reason": {"const": "completed"}}}},
+        {"if": {"properties": {"status": {"const": "red"}}}, "then": {"required": ["failure_class"], "properties": {"stop_reason": {"not": {"const": "completed"}}}}}
+      ]
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "status", "evidence"],
+        "properties": {
+          "name": {"enum": ["preflight", "provider_route", "reported_model", "nonce_return", "dynamic_tool_call", "history_portability"]},
+          "status": {"enum": ["pass", "fail", "not_run", "not_applicable", "unknown", "unavailable", "not_observed"]},
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code"],
+            "properties": {
+              "code": {"$ref": "#/$defs/evidence_code"},
+              "sha256": {"$ref": "#/$defs/sha256"},
+              "manifest_sha256": {"$ref": "#/$defs/sha256"},
+              "bytes": {"type": "integer", "minimum": 0},
+              "source_event_sha256": {"$ref": "#/$defs/sha256"},
+              "first_nonportable_item_kind": {"enum": ["user_input", "assistant_output", "tool_call", "tool_result", "reasoning", "unknown"]}
+            }
+          }
+        }
+      }
+    },
+    "transcript": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_count", "ordered_events_sha256", "events"],
+      "properties": {
+        "event_count": {"type": "integer", "minimum": 0, "maximum": 256},
+        "ordered_events_sha256": {"$ref": "#/$defs/sha256"},
+        "events": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/transcript_event"}}
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_stream_status", "source_event_count", "source_event_sha256", "gap_count", "post_stop_event_count"],
+      "properties": {
+        "event_stream_status": {"enum": ["complete", "gapped", "unknown"]},
+        "source_event_count": {"type": "integer", "minimum": 0},
+        "source_event_sha256": {"type": "array", "maxItems": 512, "uniqueItems": true, "items": {"$ref": "#/$defs/sha256"}},
+        "gap_count": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+        "post_stop_event_count": {"type": "integer", "minimum": 0}
+      }
+    },
+    "safety": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["credential_material_observed", "discord_writes", "identity_packet_loaded", "live_seat_mutated", "raw_private_content_emitted"],
+      "properties": {
+        "credential_material_observed": {"const": false},
+        "discord_writes": {"const": false},
+        "identity_packet_loaded": {"const": false},
+        "live_seat_mutated": {"const": false},
+        "raw_private_content_emitted": {"const": false},
+        "redactions": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "reason"],
+            "properties": {
+              "field": {"enum": ["auth.failure", "thread.id", "thread.parent_id", "transcript.payload", "provider.opaque_item"]},
+              "reason": {"enum": ["credential", "private_content", "stable_identifier", "provider_opaque"]}
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"history_mode": {"const": "fresh"}}}, "then": {"properties": {"stage": {"const": "fresh_control"}, "prerequisite": {"type": "null"}, "history_source": {"type": "null"}, "thread": {"properties": {"parent_id_sha256": {"type": "null"}}}}}},
+    {"if": {"properties": {"history_mode": {"const": "forked_plaintext"}}}, "then": {"properties": {"stage": {"const": "sacrificial_fork"}, "prerequisite": {"type": "object"}, "history_source": {"type": "object"}, "thread": {"properties": {"parent_id_sha256": {"$ref": "#/$defs/sha256"}}}}}},
+    {"if": {"properties": {"history_mode": {"const": "forked_opaque"}}}, "then": {"properties": {"stage": {"const": "sacrificial_fork"}, "prerequisite": {"type": "null"}, "history_source": {"type": "null"}, "thread": {"properties": {"id_sha256": {"type": "null"}, "parent_id_sha256": {"type": "null"}}}, "outcome": {"properties": {"status": {"const": "red"}, "stop_reason": {"const": "history_mode_not_authorized"}, "failure_class": {"const": "opaque_history_denied"}}}, "transcript": {"properties": {"event_count": {"const": 0}, "events": {"maxItems": 0}}}}}},
+    {"if": {"properties": {"outcome": {"properties": {"status": {"const": "green"}}}}}, "then": {"properties": {"reported_runtime": {"required": ["provider_request_id_sha256"], "properties": {"provider": {"const": "nous"}, "model": {"const": "kimi-k3"}, "source": {"enum": ["app_server_event", "provider_response"]}, "provider_request_id_sha256": {"minItems": 1}}}, "thread": {"properties": {"id_sha256": {"$ref": "#/$defs/sha256"}}}, "lifecycle": {"properties": {"event_stream_status": {"const": "complete"}, "gap_count": {"const": 0}, "post_stop_event_count": {"const": 0}}}}}},
+    {"if": {"properties": {"outcome": {"properties": {"status": {"const": "red"}}}}}, "then": {"properties": {"lifecycle": {"properties": {"event_stream_status": {"const": "complete"}, "gap_count": {"const": 0}, "post_stop_event_count": {"const": 0}}}}}}
+  ],
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "evidence_code": {"enum": ["isolated_home_ready", "provider_request_observed", "model_event_observed", "nonce_digest_match", "inert_tool_roundtrip", "fresh_history", "fresh_control_green", "imported_tool_evidence_readable", "plaintext_history_imported", "preflight_incomplete", "credential_helper_unavailable", "provider_route_rejected", "reported_model_unavailable", "nonce_digest_mismatch", "tool_roundtrip_failed", "plaintext_history_rejected", "opaque_history_denied", "runner_timeout", "runner_fault", "not_observed"]},
+    "transcript_event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "kind", "payload_sha256", "payload_bytes"],
+      "properties": {
+        "seq": {"type": "integer", "minimum": 0},
+        "kind": {"enum": ["user_input", "assistant_output", "tool_call", "tool_result", "system_event", "error"]},
+        "payload_sha256": {"$ref": "#/$defs/sha256"},
+        "payload_bytes": {"type": "integer", "minimum": 0},
+        "tool_name": {"type": "string", "pattern": "^[A-Za-z0-9_.:/-]{1,120}$"},
+        "call_id_sha256": {"$ref": "#/$defs/sha256"}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"enum": ["tool_call", "tool_result"]}}}, "then": {"required": ["tool_name", "call_id_sha256"], "properties": {"tool_name": {"const": "trial.echo"}}}},
+        {"if": {"properties": {"kind": {"enum": ["user_input", "assistant_output", "system_event", "error"]}}}, "then": {"not": {"anyOf": [{"required": ["tool_name"]}, {"required": ["call_id_sha256"]}]}}}
+      ]
+    }
+  }
+}

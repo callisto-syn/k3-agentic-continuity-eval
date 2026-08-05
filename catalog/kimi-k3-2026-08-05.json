@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "captured_at": "2026-08-05T01:15:00Z",
+  "requested_model": "moonshotai/kimi-k3",
+  "catalog": {
+    "source": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/models/moonshotai/kimi-k3.toml",
+    "source_sha256": "6391cda163821bd0f6ae07b8ad26baa0d9c356da5e0584c37dd64b721a1a5513",
+    "context_tokens": 1048576,
+    "max_output_tokens": 131072,
+    "model_name": "Kimi K3"
+  },
+  "pricing": {
+    "source": "https://portal.nousresearch.com/",
+    "source_observed_at": "2026-08-05T01:15:00Z",
+    "source_observation": "Nous Portal public model list, Kimi K3 entry",
+    "input_usd_per_million_tokens": "2.40",
+    "output_usd_per_million_tokens": "12.00"
+  },
+  "stage_a_bound": {
+    "run_count": 2,
+    "requests_per_run_max": 2,
+    "request_count_max": 4,
+    "retry_count": 0,
+    "input_tokens_per_request_max": 1048576,
+    "output_tokens_per_request_max": 4096,
+    "maximum_usd": "10.27",
+    "calculation_usd": "10.2629376",
+    "enforcement_required": [
+      "at most two provider requests per run and four total",
+      "max_output_tokens=4096 on each request",
+      "no automatic retries",
+      "local preflight refuses unless configured spend limit is at most 5.14 USD"
+    ]
+  },
+  "limitations": [
+    "The context and output limits are from the current models.dev catalog record used by Nous tooling, not a response from the authenticated Nous inference route.",
+    "The price was observed on the public Nous Portal page; the page does not expose a content digest through the browser retrieval surface.",
+    "The bound uses the full advertised context for all four possible requests, making it conservative relative to intended 10% and 90% loads.",
+    "No inference request or paid operation was made while capturing this receipt."
+  ]
+}

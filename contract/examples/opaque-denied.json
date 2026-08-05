@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "run_id": "opaque-denial-001",
+  "stage": "sacrificial_fork",
+  "history_mode": "forked_opaque",
+  "prerequisite": null,
+  "history_source": null,
+  "started_at": "2026-08-04T14:15:00Z",
+  "finished_at": "2026-08-04T14:15:00Z",
+  "reported_runtime": {
+    "provider": "unknown",
+    "model": "unknown",
+    "source": "unknown"
+  },
+  "thread": {
+    "id_sha256": null,
+    "parent_id_sha256": null
+  },
+  "outcome": {
+    "status": "red",
+    "stop_reason": "history_mode_not_authorized",
+    "failure_class": "opaque_history_denied"
+  },
+  "checks": [
+    {"name": "preflight", "status": "fail", "evidence": {"code": "opaque_history_denied", "source_event_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}},
+    {"name": "provider_route", "status": "not_run", "evidence": {"code": "not_observed"}},
+    {"name": "reported_model", "status": "not_run", "evidence": {"code": "not_observed"}},
+    {"name": "nonce_return", "status": "not_run", "evidence": {"code": "not_observed"}},
+    {"name": "dynamic_tool_call", "status": "not_run", "evidence": {"code": "not_observed"}},
+    {"name": "history_portability", "status": "not_run", "evidence": {"code": "not_observed"}}
+  ],
+  "transcript": {
+    "event_count": 0,
+    "ordered_events_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "events": []
+  },
+  "lifecycle": {
+    "event_stream_status": "complete",
+    "source_event_count": 1,
+    "source_event_sha256": ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"],
+    "gap_count": 0,
+    "post_stop_event_count": 0
+  },
+  "safety": {
+    "credential_material_observed": false,
+    "discord_writes": false,
+    "identity_packet_loaded": false,
+    "live_seat_mutated": false,
+    "raw_private_content_emitted": false,
+    "redactions": [
+      {"field": "provider.opaque_item", "reason": "provider_opaque"}
+    ]
+  }
+}
