@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from k3trial.fixture import generate_fixture, render_trace
+from k3trial.fixture import CALIBRATED_BYTES_PER_TOKEN, generate_fixture, render_trace
 
 
 class FixtureTests(unittest.TestCase):
@@ -20,9 +20,11 @@ class FixtureTests(unittest.TestCase):
     def test_trace_targets_exact_byte_budget(self):
         fixture = generate_fixture()
         semantic_bytes = len("\n".join(__import__("json").dumps(t, sort_keys=True) for t in fixture["turns"]).encode())
-        target_tokens = semantic_bytes // 4 + 100
+        target_tokens = semantic_bytes // CALIBRATED_BYTES_PER_TOKEN + 100
         trace = render_trace(fixture, target_tokens)
-        self.assertEqual(len(trace.encode()), target_tokens * 4)
+        self.assertEqual(
+            len(trace.encode()), target_tokens * CALIBRATED_BYTES_PER_TOKEN
+        )
         self.assertIn("DISTRACTOR", trace)
 
     def test_rejects_too_small_context(self):

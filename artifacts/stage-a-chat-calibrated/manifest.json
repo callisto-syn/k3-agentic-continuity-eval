@@ -1,0 +1,83 @@
+{
+  "advertised_context_limit": 1048576,
+  "catalog_receipt_sha256": "e15cce381b0969635002270878312ac87f4d1911beb69141372400dfccdfef1f",
+  "files": {
+    ".gitignore": "29c1f34f32fdb3bc29969c9b00e8e6f87f49751b6ade5d035a20611a17889bb8",
+    "AUTHORS.md": "af38a0825d314eed1b516484d9c1002ff6cec31a204e790fb57645bc33111509",
+    "LICENSE-NOTICE.md": "dcf794c7728c995f424adb18ece2bb236e40cb46dad2dab3b93da3290d2cd605",
+    "PROVENANCE.json": "90138918a8a0d0a3257d01887c6fafeb11760398abe81f6e067d7ec42746db67",
+    "README.md": "905aa9d8b24e391ad065788c75076481103cf0f8508896adcdfafdc013f2e29a",
+    "catalog/kimi-k3-2026-08-05.json": "e15cce381b0969635002270878312ac87f4d1911beb69141372400dfccdfef1f",
+    "contract/NORMALIZED_EVENTS.md": "b808f3ce69af43b7ba1aac060ae7363ddf85b27c47ea89c3a3eac435025a842b",
+    "contract/README.md": "9f4a5a01ba7234f7e362735d0c6518c62111ad9179899b4dfe4563ebd4c5a85f",
+    "contract/contract.py": "8f97df10e8051afab2a93362f3c1cb474e998ef4a205c40e6b85c8508533ca93",
+    "contract/examples/comparison.json": "c14fe7b17930840e7a30ce64d92a7cf418ea894d9a051cd1caeb2d2ffc66f4dc",
+    "contract/examples/fresh-green.json": "286d1cb3b43a265b3f68fca61263620f9245bb9ae57973a36478310f639ad54a",
+    "contract/examples/fresh-red.json": "344706b509d765258cec00efb5c697d38b4ac6581e6a6be846b707538a5bf7cd",
+    "contract/examples/opaque-denied.json": "577cec848391e2d222f0a454ca9c6dc943478fbdf3a87672b00fd081004fb51e",
+    "contract/examples/plaintext-fork-green.json": "35f5d0cea30f867f23416667a6233ef4d0d2d3f5f59513784d57a3ce5031ad46",
+    "contract/examples/plaintext-source-manifest.json": "7bf4a5a6c4f259ff351ac795ee1e60ffd197f0826ece20fec00f7657faf979b7",
+    "contract/requirements-dev.txt": "766dacb897faa8d807d7814844cfe466d9bae1fd86c7c7e472afd0635323a7df",
+    "contract/schemas/history-source-manifest.schema.json": "16c7968cca2e19aaca0cc22d573794bdfd407fc6840952578c56c8f39fb47c39",
+    "contract/schemas/run-receipt.schema.json": "4030947ee885a14a722c6019459d93c137a2d9702a8b517a169e3f2cebf43987",
+    "contract/schemas/transcript-comparison.schema.json": "97bdab61383bf24752d9ccaad2bba786dc80186b3900f2cea0a2a1e1e653de5d",
+    "contract/tests/test_contracts.py": "279de9d063078a7b97bb29aff6af1f17ecb2c3a6365c426ab72f88d64f895a2a",
+    "k3trial/__init__.py": "8eef560283470378e31514426e47375bd0344c3016252111afcd43cccde04c30",
+    "k3trial/appserver.py": "e5e61aeed590514922e41f85d55518002141cdaf61c80ba711fd3bb8f452b122",
+    "k3trial/chat_transport.py": "a3ae32de4b6fa8686ae9a63c1cb492fc5280bcfbb721a671d69aeecc1159f833",
+    "k3trial/cost.py": "2a6faf9b52681f6f640e06be4979ed6ad8e2dc2ab9c0d34c4d9b732f4f889c30",
+    "k3trial/evaluator.py": "f106497b63ec8e9f59cd4ff0926048ec82a1c4763e2fc0c13d5327af09285940",
+    "k3trial/fixture.py": "087b61e745169a909b061750860b51be14f04a3018bf8343e24f719fd416e578",
+    "k3trial/harness.py": "c54b313c3b24ad36a48a8b832a2f41099587d91c70ec96ca4664a67980f3d944",
+    "k3trial/manifest.py": "42632a39185e33406d69a24b82a94442060571d774585b17c93025efdfa1a5e8",
+    "k3trial/normalizer.py": "e8b9a827215161a11c67f17469aeca328f82b12142608167e5b7903607257616",
+    "k3trial/nous_transport.py": "69c92c615a23518aec45cb80a59fd2c432eb4a15d987226e4b8ce734f19f8213",
+    "k3trial/receipt.py": "b22d5ec9013c909343633624ca51bcab9c41be10797fdbdecca7417eb107c5c8",
+    "k3trial/run_nous_stage_a.py": "a85c586a8d5472f0050ee016e766a3e3533051c8a49088b631bb0b5aab5dbf4a",
+    "k3trial/stage_a.py": "fe2a54d1a13be4051aca78d926c92563aff30d95e37a7c6c5256e28c5e79ebd8",
+    "k3trial/stage_a_runner.py": "a6687ac064455e201503a6033578fe99ce72d1239d0dad898d328a6bce59f70e",
+    "requirements-dev.txt": "766dacb897faa8d807d7814844cfe466d9bae1fd86c7c7e472afd0635323a7df",
+    "tests/test_appserver.py": "f9c2af0fc96849dbd4b395063efe9b2dcbaaab1e8ebdcfbc77cf729c51a4bd6f",
+    "tests/test_chat_transport.py": "6c3796ed5c0cae293c7e76aa1224a9237faa94eda883f06820edb149b051edb5",
+    "tests/test_cost.py": "5d94486767b47847fdbcf077ccb01bfc74fe5ec2071dec135904dd147c4f76a2",
+    "tests/test_evaluator.py": "ce81540981dca9caa0447468dd5392ecb35268b03ff7079d0979f8b437165227",
+    "tests/test_fixture.py": "58674b62ffa3a15297ecba6b1e8eba6b8e3936b43cbdfe7dc647aa47e6ebc66a",
+    "tests/test_harness.py": "0a47ecf5c0291c68bc3c19fc8ff2efa65586d6be65a273e458f6ec63258e3417",
+    "tests/test_manifest.py": "f932f1de5787b315c1061ffc11f798e83761386eb1dea725f8125b4e60e90466",
+    "tests/test_normalizer.py": "988c9537d3e7eea152e37c5a84ddb91854168397105cf8af5b4577177afa84b2",
+    "tests/test_nous_transport.py": "b493028aa47efa7c766d7dcbdd4fa04f85d8ccdfb2505398480c7029d7de1754",
+    "tests/test_provenance.py": "351a61f81989ea9525b8a3444c390f38adcd4023b87e4ca9734487dcdbd6f6fd",
+    "tests/test_receipt_integration.py": "7630a33b42e8fc68daf5b125c4a8ced01bc77275717c61b360d51afe8a1bac91",
+    "tests/test_stage_a_runner.py": "c13b54f941f56a93a3315c9d463872e9172b87aa164120aa559dd8c954dcc958"
+  },
+  "fixture_sha256": "3f4fa77fe1e2804d7323b4fd88f0fc8f6f12ccb08ae3b1895fd169b4d3df5aca",
+  "generated_files": {
+    "fixture.json": "38bde1ab7c9b27b18249c1fedaa7b45798f96704778a1cde6bec7c8d17665d22",
+    "trace-10.txt": "45693e40f367dff6dc9f8f32c3f6cbe890a8e7e396ea464b2277fe1efc599935",
+    "trace-90.txt": "b3ae14b9c1346b57645593227e961b4e86346f78cfc8259a675cc7d4b246660e"
+  },
+  "manifest_sha256": "9c431d8e154bc340decbe931ab9ac55bd6277ddc6ec91d3493ff2543dc26f88d",
+  "max_stage_a_cost_usd": "10.27",
+  "output_tokens_per_request_max": 4096,
+  "paid_execution_authorized": false,
+  "reported_model_required": "moonshotai/kimi-k3",
+  "schema": 1,
+  "stage_a": [
+    {
+      "exact_trace_bytes": 209714,
+      "load": "10%",
+      "target_tokens": 104857
+    },
+    {
+      "exact_trace_bytes": 1887436,
+      "load": "90%",
+      "target_tokens": 943718
+    }
+  ],
+  "trace_sizing": {
+    "bytes_per_target_token": 2,
+    "calibration_observed_bytes_per_billed_token": "2.0338",
+    "limitation": "estimate_not_provider_tokenizer",
+    "method": "empirical_conservative_bytes_per_token"
+  }
+}

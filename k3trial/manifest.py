@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .fixture import CALIBRATED_BYTES_PER_TOKEN
+
 
 def file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -51,6 +53,12 @@ def build_manifest(
         "fixture_sha256": fixture["fixture_sha256"],
         "reported_model_required": model,
         "advertised_context_limit": context_limit,
+        "trace_sizing": {
+            "method": "empirical_conservative_bytes_per_token",
+            "bytes_per_target_token": CALIBRATED_BYTES_PER_TOKEN,
+            "calibration_observed_bytes_per_billed_token": "2.0338",
+            "limitation": "estimate_not_provider_tokenizer",
+        },
         "stage_a": [
             {"load": "10%", "target_tokens": context_limit // 10},
             {"load": "90%", "target_tokens": context_limit * 9 // 10},

@@ -36,6 +36,12 @@ def prepare(output: Path, *, catalog_receipt: Path) -> dict:
         name: file_sha256(output / name)
         for name in ("fixture.json", "trace-10.txt", "trace-90.txt")
     }
+    trace_sizes = {
+        "10%": (output / "trace-10.txt").stat().st_size,
+        "90%": (output / "trace-90.txt").stat().st_size,
+    }
+    for stage in manifest["stage_a"]:
+        stage["exact_trace_bytes"] = trace_sizes[stage["load"]]
     manifest = seal_manifest(manifest)
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     return manifest
