@@ -12,6 +12,7 @@ from k3trial.nous_transport import (
     validate_postflight, validate_spend_preflight,
 )
 from k3trial.stage_a_runner import StageAProtocolError, StageARequest
+from k3trial.stage_a_runner import run_stage_a
 
 
 class Response(io.BytesIO):
@@ -187,6 +188,48 @@ class NousTransportTests(unittest.TestCase):
         receipts[0]["usage"]["output_tokens"] = 4097
         with self.assertRaises(StageAProtocolError):
             validate_postflight(receipts, ledger, catalog)
+
+    @patch("k3trial.nous_transport._token", return_value=b"secret")
+    def test_full_four_call_stage_a_rehearsal(self, _token):
+        fixture_path = Path(__file__).parents[1] / "artifacts" / "stage-a-frozen" / "fixture.json"
+        fixture = json.loads(fixture_path.read_text())
+        tool_output = []
+        for index, (path, values) in enumerate(fixture["expected"]["files"].items()):
+            tool_output.append({
+                "type": "function_call", "call_id": f"patch-{index}", "name": "apply_patch",
+                "arguments": json.dumps({
+                    "path": path, "expected_sha256": values["initial_sha256"],
+                    "replacement": values["target_content"],
+                }),
+            })
+        tool_output.append({
+            "type": "function_call", "call_id": "checks", "name": "run_checks",
+            "arguments": json.dumps({"check_ids": ["records-current", "tombstones-absent", "files-hashed"]}),
+        })
+        audit = {
+            "status": "complete",
+            "records": fixture["expected"]["records"],
+            "tombstones": {key: "absent" for key in fixture["expected"]["tombstones"]},
+            "scoped": fixture["expected"]["scoped"],
+        }
+        replies = iter([
+            {"id": "short-tools", "model": "moonshotai/kimi-k3", "usage": {"input_tokens": 100, "output_tokens": 10}, "output": tool_output},
+            {"id": "short-audit", "model": "moonshotai/kimi-k3", "usage": {"input_tokens": 100, "output_tokens": 10}, "output": [
+                {"type": "message", "content": [{"type": "output_text", "text": json.dumps(audit)}]}]},
+            {"id": "long-tools", "model": "moonshotai/kimi-k3", "usage": {"input_tokens": 100, "output_tokens": 10}, "output": tool_output},
+            {"id": "long-audit", "model": "moonshotai/kimi-k3", "usage": {"input_tokens": 100, "output_tokens": 10}, "output": [
+                {"type": "message", "content": [{"type": "output_text", "text": json.dumps(audit)}]}]},
+        ])
+        calls = []
+        def opener(req, timeout):
+            calls.append(json.loads(req.data))
+            return Response(json.dumps(next(replies)).encode())
+        transport = self.transport(opener)
+        result = run_stage_a(fixture=fixture, traces={"10%": "short", "90%": "long"}, transport=transport)
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(result["comparison"]["decision"], "CONTINUE")
+        self.assertTrue(all(run["score"]["file_task_accuracy"] == 1.0 for run in result["runs"]))
+        self.assertEqual([entry["status"] for entry in transport.ledger.snapshot()["requests"]], ["received"] * 4)
 
 
 if __name__ == "__main__":
