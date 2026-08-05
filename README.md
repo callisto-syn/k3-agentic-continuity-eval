@@ -87,9 +87,11 @@ No live provider request is made by the test suite.
 The live adapter reuses the installed `nous-portal-mcp` credential command and
 calls the fixed Nous Responses endpoint. It performs exactly two requests for
 each frozen load, supplies `max_output_tokens=4096` on every request, and has no
-retry loop. Before the first request, the CLI verifies the frozen catalog's
-four-request/$10.27 bound against the recorded authorization. Run it only from
-the authorized seat:
+retry loop. A private, atomically locked execution ledger reserves each of the
+four ordered calls before network I/O and survives crashes or restarts; an
+indeterminate call is never silently refunded. Before the first request, the
+CLI verifies the frozen manifest, input digests, catalog math, and separate
+four-request/$10.27 authorization receipt. Run it only from the authorized seat:
 
 ```sh
 python3 -m k3trial.run_nous_stage_a
@@ -98,4 +100,6 @@ python3 -m k3trial.run_nous_stage_a
 On success it writes `artifacts/stage-a-live-result.json`, containing scores,
 hashed provider response IDs, reported model names, usage, and the exact cost
 calculated from the frozen catalog rates. It never writes bearer tokens, raw
-provider responses, or trace contents.
+provider responses, or trace contents locally. The Responses API uses stored
+response continuity between rounds, so the synthetic trace and output are
+retained by the provider according to the Nous service policy.

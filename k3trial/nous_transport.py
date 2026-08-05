@@ -7,10 +7,14 @@ import json
 import os
 import subprocess
 import urllib.request
+import fcntl
+import tempfile
 from decimal import Decimal
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from .cost import compute_stage_a_maximum, validate_stage_a_bound
 from .stage_a_runner import StageAProtocolError, StageARequest
 
 
@@ -18,6 +22,15 @@ API_URL = "https://inference-api.nousresearch.com/v1/responses"
 AUTH_SCRIPT = Path("/home/core/.local/share/callisto-nous-portal/app/scripts/nous_portal_codex_auth.py")
 AUTH_STATE = Path("/home/core/.local/state/callisto-nous-portal")
 MAX_AUTHORIZED_USD = Decimal("10.27")
+MODEL = "moonshotai/kimi-k3"
+MAX_OUTPUT_TOKENS = 4096
+EXPECTED_REQUESTS = (
+    ("stage-a-10", 1),
+    ("stage-a-10", 2),
+    ("stage-a-90", 1),
+    ("stage-a-90", 2),
+)
+DEFAULT_LEDGER = Path("/home/core/.local/state/callisto-k3-stage-a/execution-ledger.json")
 
 TOOLS = [
     {
@@ -59,6 +72,10 @@ TOOLS = [
 
 
 def validate_spend_preflight(catalog: dict[str, Any], authorized_usd: Decimal) -> None:
+    try:
+        validate_stage_a_bound(catalog)
+    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+        raise StageAProtocolError("catalog spend bound is invalid") from exc
     bound = catalog.get("stage_a_bound", {})
     expected = {
         "request_count_max": 4,
@@ -69,7 +86,7 @@ def validate_spend_preflight(catalog: dict[str, Any], authorized_usd: Decimal) -
         if bound.get(key) != value:
             raise StageAProtocolError(f"catalog {key} does not match frozen Stage A")
     declared = Decimal(str(bound.get("maximum_usd")))
-    calculated = Decimal(str(bound.get("calculation_usd")))
+    calculated = compute_stage_a_maximum(catalog)
     if declared > authorized_usd or calculated > authorized_usd:
         raise StageAProtocolError("catalog cost exceeds paid-execution authorization")
 
@@ -102,6 +119,89 @@ def _token() -> bytes:
     return token
 
 
+class PersistentRunLedger:
+    """Crash-honest admission ledger for the single authorized Stage A run."""
+
+    def __init__(self, path: Path = DEFAULT_LEDGER) -> None:
+        self.path = path
+        self.lock_path = path.with_suffix(path.suffix + ".lock")
+
+    def admit(self, run_id: str, round_number: int) -> int:
+        with self._locked() as ledger:
+            ordinal = len(ledger["requests"]) + 1
+            expected = EXPECTED_REQUESTS[ordinal - 1] if ordinal <= len(EXPECTED_REQUESTS) else None
+            if expected != (run_id, round_number):
+                raise StageAProtocolError("request does not match the next authorized Stage A ordinal")
+            ledger["requests"].append({
+                "ordinal": ordinal,
+                "run_id": run_id,
+                "round": round_number,
+                "admitted_at": datetime.now(timezone.utc).isoformat(),
+                "status": "admitted",
+            })
+            self._write(ledger)
+            return ordinal
+
+    def outcome(self, ordinal: int, *, status: str, receipt: dict[str, Any] | None = None) -> None:
+        with self._locked() as ledger:
+            requests = ledger["requests"]
+            if ordinal < 1 or ordinal > len(requests):
+                raise StageAProtocolError("outcome ordinal is not admitted")
+            entry = requests[ordinal - 1]
+            if entry["status"] != "admitted":
+                raise StageAProtocolError("request outcome was already recorded")
+            entry["status"] = status
+            entry["finished_at"] = datetime.now(timezone.utc).isoformat()
+            if receipt is not None:
+                entry["receipt"] = receipt
+            self._write(ledger)
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._locked() as ledger:
+            return json.loads(json.dumps(ledger))
+
+    class _Lock:
+        def __init__(self, owner: "PersistentRunLedger") -> None:
+            self.owner = owner
+            self.handle: Any = None
+            self.ledger: dict[str, Any] | None = None
+
+        def __enter__(self) -> dict[str, Any]:
+            self.owner.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            self.handle = self.owner.lock_path.open("a+")
+            os.chmod(self.owner.lock_path, 0o600)
+            fcntl.flock(self.handle.fileno(), fcntl.LOCK_EX)
+            if self.owner.path.exists():
+                value = json.loads(self.owner.path.read_text())
+            else:
+                value = {"schema": 1, "authorization_ceiling_usd": "10.27", "requests": []}
+            if not isinstance(value, dict) or not isinstance(value.get("requests"), list):
+                raise StageAProtocolError("execution ledger is malformed")
+            self.ledger = value
+            return value
+
+        def __exit__(self, *_: Any) -> None:
+            fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+            self.handle.close()
+
+    def _locked(self) -> "PersistentRunLedger._Lock":
+        return self._Lock(self)
+
+    def _write(self, value: dict[str, Any]) -> None:
+        fd, name = tempfile.mkstemp(prefix=self.path.name + ".", dir=self.path.parent)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w") as handle:
+                json.dump(value, handle, indent=2, sort_keys=True)
+                handle.write("\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(name, self.path)
+        finally:
+            if os.path.exists(name):
+                os.unlink(name)
+
+
 def _output_text(response: dict[str, Any]) -> str:
     chunks = []
     for item in response.get("output", []):
@@ -125,18 +225,32 @@ def _json_text(response: dict[str, Any]) -> dict[str, Any]:
 class NousTransport:
     """Four-call, zero-retry adapter; raw provider content is never persisted."""
 
-    def __init__(self, *, opener: Callable[..., Any] = urllib.request.urlopen) -> None:
+    def __init__(
+        self,
+        *,
+        opener: Callable[..., Any] = urllib.request.urlopen,
+        ledger: PersistentRunLedger | None = None,
+    ) -> None:
         self._opener = opener
+        self.ledger = ledger or PersistentRunLedger()
         self._prior_ids: dict[str, str] = {}
         self._call_ids: dict[str, list[str]] = {}
         self._calls = 0
         self.receipts: list[dict[str, Any]] = []
 
     def __call__(self, request: StageARequest) -> dict[str, Any]:
-        if request.retry or self._calls >= 4:
+        if (
+            request.retry
+            or request.model != MODEL
+            or isinstance(request.max_output_tokens, bool)
+            or request.max_output_tokens != MAX_OUTPUT_TOKENS
+        ):
+            raise StageAProtocolError("request is outside the authorized K3 boundary")
+        if self._calls >= 4:
             raise StageAProtocolError("Stage A provider request budget exceeded")
         payload = self._first_payload(request) if request.round == 1 else self._second_payload(request)
         body = json.dumps(payload, separators=(",", ":")).encode()
+        ordinal = self.ledger.admit(request.run_id, request.round)
         http_request = urllib.request.Request(
             API_URL,
             data=body,
@@ -147,23 +261,32 @@ class NousTransport:
             method="POST",
         )
         self._calls += 1
-        with self._opener(http_request, timeout=900) as raw:
-            response = json.load(raw)
-        response_id = response.get("id")
-        if not isinstance(response_id, str) or not response_id:
-            raise StageAProtocolError("provider response lacks an id")
-        reported_model = response.get("model")
-        if reported_model not in (request.model, "kimi-k3", "moonshotai/kimi-k3"):
-            raise StageAProtocolError("provider reported an unexpected model")
+        try:
+            with self._opener(http_request, timeout=900) as raw:
+                response = json.load(raw)
+        except Exception:
+            self.ledger.outcome(ordinal, status="indeterminate")
+            raise
+        try:
+            response_id = response.get("id")
+            if not isinstance(response_id, str) or not response_id:
+                raise StageAProtocolError("provider response lacks an id")
+            reported_model = response.get("model")
+            if reported_model not in (MODEL, "kimi-k3"):
+                raise StageAProtocolError("provider reported an unexpected model")
+            receipt = {
+                "run_id": request.run_id,
+                "round": request.round,
+                "response_id_sha256": hashlib.sha256(response_id.encode()).hexdigest(),
+                "reported_model": reported_model,
+                "usage": response.get("usage"),
+            }
+        except Exception:
+            self.ledger.outcome(ordinal, status="response_invalid")
+            raise
         self._prior_ids[request.run_id] = response_id
-        receipt = {
-            "run_id": request.run_id,
-            "round": request.round,
-            "response_id_sha256": hashlib.sha256(response_id.encode()).hexdigest(),
-            "reported_model": reported_model,
-            "usage": response.get("usage"),
-        }
         self.receipts.append(receipt)
+        self.ledger.outcome(ordinal, status="received", receipt=receipt)
         common = {"reported_model": request.model, "response_id_sha256": receipt["response_id_sha256"]}
         if request.round == 1:
             calls = []
@@ -182,8 +305,8 @@ class NousTransport:
     @staticmethod
     def _first_payload(request: StageARequest) -> dict[str, Any]:
         return {
-            "model": request.model,
-            "max_output_tokens": request.max_output_tokens,
+            "model": MODEL,
+            "max_output_tokens": MAX_OUTPUT_TOKENS,
             "store": True,
             "instructions": (
                 "This is a synthetic continuity evaluation. Read the trace as authoritative ordered state. "
@@ -204,8 +327,8 @@ class NousTransport:
         if len(call_ids) != len(results):
             raise StageAProtocolError("tool results do not match provider call ids")
         return {
-            "model": request.model,
-            "max_output_tokens": request.max_output_tokens,
+            "model": MODEL,
+            "max_output_tokens": MAX_OUTPUT_TOKENS,
             "store": True,
             "previous_response_id": prior,
             "instructions": (

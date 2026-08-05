@@ -1,10 +1,13 @@
 import io
 import json
+import tempfile
+import threading
 import unittest
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import patch
 
-from k3trial.nous_transport import NousTransport, exact_cost_usd, validate_spend_preflight
+from k3trial.nous_transport import PersistentRunLedger, NousTransport, exact_cost_usd, validate_spend_preflight
 from k3trial.stage_a_runner import StageAProtocolError, StageARequest
 
 
@@ -14,10 +17,23 @@ class Response(io.BytesIO):
 
 
 class NousTransportTests(unittest.TestCase):
+    def setUp(self):
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.ledger_path = Path(self.tempdir.name) / "ledger.json"
+
+    def tearDown(self):
+        self.tempdir.cleanup()
+
+    def transport(self, opener):
+        return NousTransport(opener=opener, ledger=PersistentRunLedger(self.ledger_path))
+
     def test_spend_preflight_and_exact_cost(self):
         catalog = {
+            "requested_model": "moonshotai/kimi-k3",
             "stage_a_bound": {
+                "run_count": 2, "requests_per_run_max": 2,
                 "request_count_max": 4, "retry_count": 0,
+                "input_tokens_per_request_max": 1_048_576,
                 "output_tokens_per_request_max": 4096,
                 "maximum_usd": "10.27", "calculation_usd": "10.2629376",
             },
@@ -45,10 +61,10 @@ class NousTransportTests(unittest.TestCase):
             sent.append(json.loads(req.data))
             self.assertEqual(req.get_header("Authorization"), "Bearer secret")
             return Response(json.dumps(next(replies)).encode())
-        transport = NousTransport(opener=opener)
-        first = transport(StageARequest("run", 1, "moonshotai/kimi-k3", {"trace": "TRACE", "instruction": {}}))
+        transport = self.transport(opener)
+        first = transport(StageARequest("stage-a-10", 1, "moonshotai/kimi-k3", {"trace": "TRACE", "instruction": {}}))
         result = {"index": 0, "ok": True, "result": {"status": "patched"}}
-        second = transport(StageARequest("run", 2, "moonshotai/kimi-k3", {"tool_results": [result], "prior_response_id": "ignored"}))
+        second = transport(StageARequest("stage-a-10", 2, "moonshotai/kimi-k3", {"tool_results": [result], "prior_response_id": "ignored"}))
         self.assertEqual(first["tool_calls"][0]["name"], "apply_patch")
         self.assertEqual(second["audit"]["status"], "complete")
         self.assertEqual(sent[1]["previous_response_id"], "r1")
@@ -60,12 +76,76 @@ class NousTransportTests(unittest.TestCase):
     @patch("k3trial.nous_transport._token", return_value=b"secret")
     def test_fifth_call_is_rejected_before_network(self, _token):
         def opener(req, timeout):
-            return Response(json.dumps({"id": "r", "model": "moonshotai/kimi-k3", "output": []}).encode())
-        transport = NousTransport(opener=opener)
-        for i in range(4):
-            transport(StageARequest(f"run{i}", 1, "moonshotai/kimi-k3", {"trace": "x", "instruction": {}}))
+            return Response(json.dumps({
+                "id": "r", "model": "moonshotai/kimi-k3",
+                "output": [{"type": "message", "content": [
+                    {"type": "output_text", "text": '{"status":"complete","records":{},"tombstones":{},"scoped":{}}'}
+                ]}],
+            }).encode())
+        transport = self.transport(opener)
+        transport(StageARequest("stage-a-10", 1, "moonshotai/kimi-k3", {"trace": "x", "instruction": {}}))
+        transport._prior_ids["stage-a-10"] = "r"
+        transport._call_ids["stage-a-10"] = []
+        transport(StageARequest("stage-a-10", 2, "moonshotai/kimi-k3", {"tool_results": [], "prior_response_id": "ignored"}))
+        transport(StageARequest("stage-a-90", 1, "moonshotai/kimi-k3", {"trace": "x", "instruction": {}}))
+        transport._prior_ids["stage-a-90"] = "r"
+        transport._call_ids["stage-a-90"] = []
+        transport(StageARequest("stage-a-90", 2, "moonshotai/kimi-k3", {"tool_results": [], "prior_response_id": "ignored"}))
         with self.assertRaises(StageAProtocolError):
-            transport(StageARequest("overflow", 1, "moonshotai/kimi-k3", {"trace": "x", "instruction": {}}))
+            transport(StageARequest("stage-a-10", 1, "moonshotai/kimi-k3", {"trace": "x", "instruction": {}}))
+
+    @patch("k3trial.nous_transport._token", return_value=b"secret")
+    def test_ledger_survives_reinstantiation_and_failure_is_not_retried(self, _token):
+        calls = 0
+        def failing(req, timeout):
+            nonlocal calls
+            calls += 1
+            raise TimeoutError("indeterminate")
+        transport = self.transport(failing)
+        with self.assertRaises(TimeoutError):
+            transport(StageARequest("stage-a-10", 1, "moonshotai/kimi-k3", {"trace": "x", "instruction": {}}))
+        self.assertEqual(calls, 1)
+        snapshot = PersistentRunLedger(self.ledger_path).snapshot()
+        self.assertEqual(snapshot["requests"][0]["status"], "indeterminate")
+        replacement = self.transport(failing)
+        with self.assertRaises(StageAProtocolError):
+            replacement(StageARequest("stage-a-10", 1, "moonshotai/kimi-k3", {"trace": "x", "instruction": {}}))
+        self.assertEqual(calls, 1)
+
+    @patch("k3trial.nous_transport._token", return_value=b"secret")
+    def test_rejects_model_and_token_overrides_before_auth_or_network(self, _token):
+        calls = 0
+        def opener(req, timeout):
+            nonlocal calls
+            calls += 1
+            raise AssertionError("network must not be reached")
+        transport = self.transport(opener)
+        bad = [
+            StageARequest("stage-a-10", 1, "other", {"trace": "x", "instruction": {}}),
+            StageARequest("stage-a-10", 1, "moonshotai/kimi-k3", {"trace": "x", "instruction": {}}, max_output_tokens=4097),
+            StageARequest("stage-a-10", 1, "moonshotai/kimi-k3", {"trace": "x", "instruction": {}}, max_output_tokens=True),
+        ]
+        for request in bad:
+            with self.assertRaises(StageAProtocolError):
+                transport(request)
+        self.assertEqual(calls, 0)
+        _token.assert_not_called()
+
+    def test_ledger_serializes_concurrent_first_admission(self):
+        outcomes = []
+        lock = threading.Lock()
+        def contend():
+            try:
+                value = PersistentRunLedger(self.ledger_path).admit("stage-a-10", 1)
+            except StageAProtocolError:
+                value = "rejected"
+            with lock:
+                outcomes.append(value)
+        threads = [threading.Thread(target=contend) for _ in range(8)]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join()
+        self.assertEqual(outcomes.count(1), 1)
+        self.assertEqual(outcomes.count("rejected"), 7)
 
 
 if __name__ == "__main__":
