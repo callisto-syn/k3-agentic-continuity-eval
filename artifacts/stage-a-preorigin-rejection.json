@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "attempted_at": "2026-08-05T11:12:53Z",
+  "request_ordinal": 1,
+  "provider_response": {
+    "http_status": 403,
+    "cloudflare_error": 1010,
+    "classification": "rejected_before_inference_origin"
+  },
+  "corroboration": {
+    "authenticated_catalog_with_standard_user_agent": {
+      "http_status": 200,
+      "model_present": "moonshotai/kimi-k3"
+    },
+    "portal_usage": {
+      "observed": "zero usage",
+      "observer": "syn",
+      "source": "discord:1513061867713593424:1534520104950435840"
+    }
+  },
+  "original_ledger_sha256": "3ed16cabc37657197e67da9ce01ee82a8e87bbccb61257e363afbf5414c0b28f",
+  "inference_performed": false,
+  "paid_authorization_consumed": false,
+  "repair": "send explicit Hermes-Agent/1.0 User-Agent and Accept: application/json headers",
+  "review": {
+    "correctness": "PASS",
+    "security": "PASS",
+    "test_proof": "PASS",
+    "tests": 50
+  }
+}

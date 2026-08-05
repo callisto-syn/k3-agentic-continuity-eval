@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "run_id": "fresh-control-002",
+  "stage": "fresh_control",
+  "history_mode": "fresh",
+  "prerequisite": null,
+  "history_source": null,
+  "started_at": "2026-08-04T14:05:00Z",
+  "finished_at": "2026-08-04T14:05:01Z",
+  "reported_runtime": {
+    "provider": "nous",
+    "model": "kimi-k3",
+    "source": "configured_profile"
+  },
+  "thread": {
+    "id_sha256": null,
+    "parent_id_sha256": null
+  },
+  "outcome": {
+    "status": "red",
+    "stop_reason": "auth_command_failed",
+    "failure_class": "credential_helper_unavailable"
+  },
+  "checks": [
+    {"name": "preflight", "status": "fail", "evidence": {"code": "credential_helper_unavailable", "source_event_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}},
+    {"name": "provider_route", "status": "not_run", "evidence": {"code": "not_observed"}},
+    {"name": "reported_model", "status": "not_run", "evidence": {"code": "not_observed"}},
+    {"name": "nonce_return", "status": "not_run", "evidence": {"code": "not_observed"}},
+    {"name": "dynamic_tool_call", "status": "not_run", "evidence": {"code": "not_observed"}},
+    {"name": "history_portability", "status": "not_applicable", "evidence": {"code": "fresh_history"}}
+  ],
+  "transcript": {
+    "event_count": 0,
+    "ordered_events_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "events": []
+  },
+  "lifecycle": {
+    "event_stream_status": "complete",
+    "source_event_count": 1,
+    "source_event_sha256": ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"],
+    "gap_count": 0,
+    "post_stop_event_count": 0
+  },
+  "safety": {
+    "credential_material_observed": false,
+    "discord_writes": false,
+    "identity_packet_loaded": false,
+    "live_seat_mutated": false,
+    "raw_private_content_emitted": false,
+    "redactions": [
+      {"field": "auth.failure", "reason": "credential"},
+      {"field": "thread.id", "reason": "stable_identifier"}
+    ]
+  }
+}

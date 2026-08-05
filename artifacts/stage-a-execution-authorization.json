@@ -1,0 +1,10 @@
+{
+  "authorized": true,
+  "authorized_at": "2026-08-05T03:16:37Z",
+  "maximum_usd": "10.27",
+  "model": "moonshotai/kimi-k3",
+  "output_tokens_per_request": 4096,
+  "request_count": 4,
+  "retry_count": 0,
+  "source": "discord:1513061867713593424:1534399703389831178"
+}

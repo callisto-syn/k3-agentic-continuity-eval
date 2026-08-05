@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://butterflyskies.net/schemas/k3-codex-transcript-comparison-v1.json",
+  "title": "K3 Codex transcript comparison",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "comparison_id", "baseline_run_id", "baseline_receipt_sha256", "candidate_run_id", "candidate_receipt_sha256", "baseline_history_mode", "candidate_history_mode", "harness_fit", "history_portability", "axes", "conclusion"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "comparison_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,96}$"},
+    "baseline_run_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,96}$"},
+    "baseline_receipt_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "candidate_run_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,96}$"},
+    "candidate_receipt_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "baseline_history_mode": {"enum": ["fresh", "forked_plaintext", "forked_opaque"]},
+    "candidate_history_mode": {"enum": ["fresh", "forked_plaintext", "forked_opaque"]},
+    "harness_fit": {"enum": ["pass", "fail", "unknown"]},
+    "history_portability": {"enum": ["pass", "fail", "not_tested", "unknown"]},
+    "axes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "result", "evidence_code"],
+        "properties": {
+          "name": {"enum": ["provider_route", "reported_model", "nonce_continuity", "tool_surface", "event_order", "history_import"]},
+          "result": {"enum": ["same", "different", "pass", "fail", "not_applicable", "unknown"]},
+          "evidence_code": {"enum": ["same_public_route", "different_public_route", "same_reported_model", "different_reported_model", "nonce_digest_match", "nonce_digest_mismatch", "inert_tool_evidence_readable", "tool_evidence_failed", "normalized_order_valid", "plaintext_history_imported", "plaintext_history_rejected", "not_applicable", "not_observed"]}
+        }
+      }
+    },
+    "conclusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code"],
+      "properties": {
+        "code": {"enum": ["fresh_control_failed", "harness_fit_only", "plaintext_history_portable", "plaintext_history_not_portable", "opaque_history_not_tested", "inconclusive"]}
+      }
+    }
+  }
+}

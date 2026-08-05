@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "manifest_id": "plaintext-source-001",
+  "history_mode": "forked_plaintext",
+  "source_thread_id_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+  "challenge_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "item_count": 4,
+  "ordered_items_sha256": "6cc6f0607ed37a4cd665636c937f843e812d22c386db58c0ac11bbba41059bb0",
+  "items": [
+    {"seq": 0, "kind": "user_input", "payload_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "payload_bytes": 57, "challenge_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+    {"seq": 1, "kind": "tool_call", "payload_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "payload_bytes": 41, "tool_name": "trial.echo", "call_id_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},
+    {"seq": 2, "kind": "tool_result", "payload_sha256": "1111111111111111111111111111111111111111111111111111111111111111", "payload_bytes": 32, "tool_name": "trial.echo", "call_id_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},
+    {"seq": 3, "kind": "assistant_output", "payload_sha256": "2222222222222222222222222222222222222222222222222222222222222222", "payload_bytes": 32}
+  ]
+}

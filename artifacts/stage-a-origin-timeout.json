@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "attempted_at": "2026-08-05T11:17:21Z",
+  "request_ordinal": 1,
+  "provider_response": {
+    "http_status": 524,
+    "classification": "origin_connected_but_no_response_before_cloudflare_read_timeout"
+  },
+  "corroboration": {
+    "portal_usage": {
+      "observed": "zero usage after timeout",
+      "observer": "syn",
+      "source": "discord:1513061867713593424:1534522248944160778"
+    },
+    "cloudflare_semantics": "A 524 means Cloudflare connected to the origin but received no timely HTTP response."
+  },
+  "original_ledger_sha256": "266cba357998795ec4edafe135f332a7709c5222fc61ec22291f5c7b1ed963dc",
+  "billed_inference_observed": false,
+  "paid_authorization_consumed": false,
+  "decision": "adapt",
+  "repair": "use bounded Responses SSE streaming and require response.completed",
+  "cheapest_falsifying_probe": "local SSE fixtures prove terminal completion reconstruction, byte ceilings, and distinct failure receipts"
+}

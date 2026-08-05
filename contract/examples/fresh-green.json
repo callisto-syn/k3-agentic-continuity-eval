@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "run_id": "fresh-control-001",
+  "stage": "fresh_control",
+  "history_mode": "fresh",
+  "prerequisite": null,
+  "history_source": null,
+  "started_at": "2026-08-04T14:00:00Z",
+  "finished_at": "2026-08-04T14:00:03Z",
+  "reported_runtime": {
+    "provider": "nous",
+    "model": "kimi-k3",
+    "source": "app_server_event",
+    "provider_request_id_sha256": ["9999999999999999999999999999999999999999999999999999999999999999"]
+  },
+  "thread": {
+    "id_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "parent_id_sha256": null
+  },
+  "outcome": {
+    "status": "green",
+    "stop_reason": "completed"
+  },
+  "checks": [
+    {"name": "preflight", "status": "pass", "evidence": {"code": "isolated_home_ready", "source_event_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    {"name": "provider_route", "status": "pass", "evidence": {"code": "provider_request_observed", "source_event_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}},
+    {"name": "reported_model", "status": "pass", "evidence": {"code": "model_event_observed", "source_event_sha256": "2222222222222222222222222222222222222222222222222222222222222222"}},
+    {"name": "nonce_return", "status": "pass", "evidence": {"code": "nonce_digest_match", "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "bytes": 32, "source_event_sha256": "2222222222222222222222222222222222222222222222222222222222222222"}},
+    {"name": "dynamic_tool_call", "status": "pass", "evidence": {"code": "inert_tool_roundtrip", "source_event_sha256": "1111111111111111111111111111111111111111111111111111111111111111"}},
+    {"name": "history_portability", "status": "not_applicable", "evidence": {"code": "fresh_history"}}
+  ],
+  "transcript": {
+    "event_count": 4,
+    "ordered_events_sha256": "e84c93586533270244c1f3edfdff96b4e96eaff32e1c4870c7da54058802a66f",
+    "events": [
+      {"seq": 0, "kind": "user_input", "payload_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "payload_bytes": 57},
+      {"seq": 1, "kind": "tool_call", "payload_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "payload_bytes": 41, "tool_name": "trial.echo", "call_id_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},
+      {"seq": 2, "kind": "tool_result", "payload_sha256": "1111111111111111111111111111111111111111111111111111111111111111", "payload_bytes": 32, "tool_name": "trial.echo", "call_id_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},
+      {"seq": 3, "kind": "assistant_output", "payload_sha256": "2222222222222222222222222222222222222222222222222222222222222222", "payload_bytes": 32}
+    ]
+  },
+  "lifecycle": {
+    "event_stream_status": "complete",
+    "source_event_count": 4,
+    "source_event_sha256": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "2222222222222222222222222222222222222222222222222222222222222222",
+      "1111111111111111111111111111111111111111111111111111111111111111"
+    ],
+    "gap_count": 0,
+    "post_stop_event_count": 0
+  },
+  "safety": {
+    "credential_material_observed": false,
+    "discord_writes": false,
+    "identity_packet_loaded": false,
+    "live_seat_mutated": false,
+    "raw_private_content_emitted": false,
+    "redactions": [
+      {"field": "thread.id", "reason": "stable_identifier"},
+      {"field": "transcript.payload", "reason": "private_content"}
+    ]
+  }
+}
