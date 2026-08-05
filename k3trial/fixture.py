@@ -13,6 +13,11 @@ from typing import Any
 
 
 SCHEMA_VERSION = 1
+# The first live K3 request billed 206,228 input tokens for a 419,428-byte
+# trace plus its small request envelope: 2.0338 bytes per billed token.  Use a
+# slightly smaller, conservative whole-number ratio until an official K3
+# tokenizer or count endpoint is available.
+CALIBRATED_BYTES_PER_TOKEN = 2
 
 
 def canonical(value: Any) -> bytes:
@@ -120,9 +125,10 @@ def render_trace(fixture: dict[str, Any], target_tokens: int) -> str:
     if target_tokens <= 0:
         raise ValueError("target_tokens must be positive")
     core = "\n".join(json.dumps(turn, sort_keys=True) for turn in fixture["turns"])
-    # Deterministic ASCII padding. Four characters/token is deliberately an
-    # estimate; the run manifest records both requested tokens and exact bytes.
-    target_bytes = target_tokens * 4
+    # Deterministic ASCII padding. This is an empirically calibrated byte
+    # budget, not a tokenizer claim; the manifest records the calibration and
+    # exact bytes so a future run can replace it without rewriting history.
+    target_bytes = target_tokens * CALIBRATED_BYTES_PER_TOKEN
     if len(core.encode()) > target_bytes:
         raise ValueError("target context is smaller than the semantic fixture")
     digest = fixture["fixture_sha256"]

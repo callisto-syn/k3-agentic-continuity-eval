@@ -1,0 +1,66 @@
+{
+  "exact_cost_usd": "0.00004302",
+  "executed_at": "2026-08-05T12:49:50.770433+00:00",
+  "ledger": {
+    "authorization_ceiling_usd": "0.01",
+    "requests": [
+      {
+        "admitted_at": "2026-08-05T12:49:44.580835+00:00",
+        "finished_at": "2026-08-05T12:49:48.400725+00:00",
+        "ordinal": 1,
+        "receipt": {
+          "reported_model": "deepseek/deepseek-v4-flash-0731",
+          "response_id_sha256": "7811c1675a59611e475c48713074eac1a8a8b106186b4492080ce8b85bc01e74",
+          "round": 1,
+          "stream": {
+            "chunk_count": 14,
+            "finish_reason_location": "choice",
+            "saw_finish_reason": true,
+            "saw_usage": true,
+            "schema": 1,
+            "tool_call_count": 1
+          },
+          "usage": {
+            "input_tokens": 303,
+            "output_tokens": 39
+          }
+        },
+        "round": 1,
+        "run_id": "deepseek-tool",
+        "status": "received"
+      },
+      {
+        "admitted_at": "2026-08-05T12:49:48.563808+00:00",
+        "finished_at": "2026-08-05T12:49:50.762862+00:00",
+        "ordinal": 2,
+        "receipt": {
+          "reported_model": "deepseek/deepseek-v4-flash-0731",
+          "response_id_sha256": "090cc1f0c1ca53d9c11ee2ff317fa2c29a9140edb4da968bd146f2c3ae3dab1f",
+          "round": 2,
+          "stream": {
+            "chunk_count": 5,
+            "finish_reason_location": "choice",
+            "saw_finish_reason": true,
+            "saw_usage": true,
+            "schema": 1,
+            "tool_call_count": 0
+          },
+          "usage": {
+            "input_tokens": 91,
+            "output_tokens": 3
+          }
+        },
+        "round": 2,
+        "run_id": "deepseek-tool",
+        "status": "received"
+      }
+    ],
+    "schema": 1
+  },
+  "model": "deepseek/deepseek-v4-flash-0731",
+  "pricing_source": "https://openrouter.ai/api/v1/models",
+  "request_count": 2,
+  "result": "pass",
+  "retry_count": 0,
+  "schema": 1
+}

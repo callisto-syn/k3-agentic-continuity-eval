@@ -168,14 +168,17 @@ def _token() -> bytes:
 class PersistentRunLedger:
     """Crash-honest admission ledger for the single authorized Stage A run."""
 
-    def __init__(self, path: Path = DEFAULT_LEDGER) -> None:
+    def __init__(self, path: Path = DEFAULT_LEDGER, *, expected_requests=EXPECTED_REQUESTS,
+                 authorization_ceiling_usd: str = "10.27") -> None:
         self.path = path
         self.lock_path = path.with_suffix(path.suffix + ".lock")
+        self.expected_requests = tuple(expected_requests)
+        self.authorization_ceiling_usd = authorization_ceiling_usd
 
     def admit(self, run_id: str, round_number: int) -> int:
         with self._locked() as ledger:
             ordinal = len(ledger["requests"]) + 1
-            expected = EXPECTED_REQUESTS[ordinal - 1] if ordinal <= len(EXPECTED_REQUESTS) else None
+            expected = self.expected_requests[ordinal - 1] if ordinal <= len(self.expected_requests) else None
             if expected != (run_id, round_number):
                 raise StageAProtocolError("request does not match the next authorized Stage A ordinal")
             ledger["requests"].append({
@@ -220,9 +223,15 @@ class PersistentRunLedger:
             if self.owner.path.exists():
                 value = json.loads(self.owner.path.read_text())
             else:
-                value = {"schema": 1, "authorization_ceiling_usd": "10.27", "requests": []}
+                value = {
+                    "schema": 1,
+                    "authorization_ceiling_usd": self.owner.authorization_ceiling_usd,
+                    "requests": [],
+                }
             if not isinstance(value, dict) or not isinstance(value.get("requests"), list):
                 raise StageAProtocolError("execution ledger is malformed")
+            if value.get("authorization_ceiling_usd") != self.owner.authorization_ceiling_usd:
+                raise StageAProtocolError("execution ledger authorization ceiling is invalid")
             self.ledger = value
             return value
 
