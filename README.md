@@ -81,3 +81,21 @@ python3 -m py_compile k3trial/*.py
 ```
 
 No live provider request is made by the test suite.
+
+## Authorized Nous execution
+
+The live adapter reuses the installed `nous-portal-mcp` credential command and
+calls the fixed Nous Responses endpoint. It performs exactly two requests for
+each frozen load, supplies `max_output_tokens=4096` on every request, and has no
+retry loop. Before the first request, the CLI verifies the frozen catalog's
+four-request/$10.27 bound against the recorded authorization. Run it only from
+the authorized seat:
+
+```sh
+python3 -m k3trial.run_nous_stage_a
+```
+
+On success it writes `artifacts/stage-a-live-result.json`, containing scores,
+hashed provider response IDs, reported model names, usage, and the exact cost
+calculated from the frozen catalog rates. It never writes bearer tokens, raw
+provider responses, or trace contents.
